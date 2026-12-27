@@ -4,6 +4,8 @@
 All external IO (blog files, GitHub) is monkeypatched; these tests are fully
 offline and deterministic.
 """
+from unittest.mock import Mock
+
 import pytest
 
 from app.services import explore_service
@@ -50,34 +52,25 @@ def _reset_graph_cache():
 # ---------------------------------------------------------------------------
 def test_cooccur_cache_hit_on_same_hash(monkeypatch):
     """Same blog_hash → tag co-occurrence is computed once and reused."""
-    calls = {"n": 0}
-    original = explore_service._load_index
+    load = Mock(return_value={"a1": {"status": "published", "tags": ["x", "y"]}})
+    monkeypatch.setattr(explore_service, "_load_index", load)
 
-    def counting_load():
-        calls["n"] += 1
-        return original()
-
-    monkeypatch.setattr(explore_service, "_load_index", counting_load)
-
-    explore_service._build_tag_cooccurrence("h1")
-    explore_service._build_tag_cooccurrence("h1")
-    assert calls["n"] == 1  # cached → index loaded only once
+    assert explore_service._build_tag_cooccurrence("h1") == {("x", "y"): 1}
+    assert explore_service._build_tag_cooccurrence("h1") == {("x", "y"): 1}
+    load.assert_called_once_with()
 
 
 def test_cooccur_cache_invalidates_on_hash_change(monkeypatch):
     """Different blog_hash → co-occurrence is recomputed."""
-    calls = {"n": 0}
-    original = explore_service._load_index
+    load = Mock(side_effect=[
+        {"a1": {"status": "published", "tags": ["x", "y"]}},
+        {"a1": {"status": "published", "tags": ["x", "z"]}},
+    ])
+    monkeypatch.setattr(explore_service, "_load_index", load)
 
-    def counting_load():
-        calls["n"] += 1
-        return original()
-
-    monkeypatch.setattr(explore_service, "_load_index", counting_load)
-
-    explore_service._build_tag_cooccurrence("h1")
-    explore_service._build_tag_cooccurrence("h2")
-    assert calls["n"] == 2  # hash changed → reload
+    assert explore_service._build_tag_cooccurrence("h1") == {("x", "y"): 1}
+    assert explore_service._build_tag_cooccurrence("h2") == {("x", "z"): 1}
+    assert load.call_count == 2
 
 
 def test_cooccur_counts_tag_pairs(monkeypatch):
