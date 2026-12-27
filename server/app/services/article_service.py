@@ -5,15 +5,14 @@ This module provides the service layer for article operations,
 delegating to the file repository for persistence.
 """
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Literal
-
-logger = logging.getLogger(__name__)
 
 from app.schemas.article import (
     ArticleCreate,
     ArticleListItem,
     ArticleResponse,
+    ArticleRevision,
     ArticleUpdate,
 )
 from app.services.file_repository import (
@@ -53,7 +52,12 @@ from app.services.file_repository import (
     increment_article_likes,
     decrement_article_likes,
     increment_article_views,
+    save_revision,
+    get_revision,
+    discard_revision,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def _article_to_response(article: dict) -> ArticleResponse:
@@ -105,6 +109,18 @@ async def create_article(article_data: ArticleCreate) -> ArticleResponse:
     # Pass both article data and temp_article_id to repository
     article = await create_article_in_repo(article_dict, temp_article_id=temp_article_id)
     return _article_to_response(article)
+
+
+async def save_article_revision(article_id: str, revision: ArticleRevision) -> dict | None:
+    return await save_revision(article_id, revision.model_dump(mode="json"))
+
+
+async def get_article_revision(article_id: str) -> dict | None:
+    return await get_revision(article_id)
+
+
+async def discard_article_revision(article_id: str, revision_id: str) -> bool:
+    return await discard_revision(article_id, revision_id)
 
 
 async def update_article(article_id: str, article_data: ArticleUpdate) -> ArticleResponse | None:

@@ -282,7 +282,7 @@ function ArticleManage() {
   const handleBatchSetStatus = (status) => {
     const ids = Array.from(selectedIds)
     if (ids.length === 0) return
-    const actionText = status === 'published' ? '发布' : '设为草稿'
+    const actionText = status === 'published' ? '发布' : '下线并转为草稿'
     confirm(
       `确定要${actionText}选中的 ${ids.length} 篇文章吗？`,
       async () => {
@@ -295,7 +295,7 @@ function ArticleManage() {
           )
           const failed = results.filter((r) => r.error)
           if (failed.length > 0) {
-            adminToast.saveError(`${failed.length} 篇操作失败`)
+            adminToast.saveError(`${failed.length} 篇操作失败，${failed[0].error.message}`)
           } else {
             adminToast.saveSuccess(`已${actionText} ${ids.length} 篇文章`)
           }
@@ -365,7 +365,7 @@ function ArticleManage() {
 
   const handleToggleStatus = (article) => {
     const newStatus = article.status === 'published' ? 'draft' : 'published'
-    const actionText = newStatus === 'published' ? '发布' : '设为草稿'
+    const actionText = newStatus === 'published' ? '发布' : '下线并转为草稿'
     confirm(
       `确定要${actionText}《${article.title}》吗？`,
       async () => {
@@ -673,7 +673,7 @@ function ArticleManage() {
                     onClick={() => handleBatchSetStatus('draft')}
                     disabled={batchSaving}
                   >
-                    <EyeOff size={15} /> 设为草稿
+                    <EyeOff size={15} /> 批量下线
                   </button>
                   <button
                     type='button'
@@ -806,7 +806,7 @@ function ArticleManage() {
                             handleToggleStatus(article)
                           }}
                           title={
-                            article.status === 'published' ? '设为草稿' : '发布'
+                            article.status === 'published' ? '下线并转为草稿' : '发布'
                           }
                           type='button'
                         >

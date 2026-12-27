@@ -12,19 +12,14 @@ const MAX_ZOOM = 3
 const ZOOM_STEP = 0.25
 
 export default function MermaidLightbox({ isOpen, onClose, svgHtml }) {
-  const [zoomLevel, setZoomLevel] = useState(1)
+  return isOpen ? <OpenDiagram onClose={onClose} svgHtml={svgHtml} /> : null
+}
 
-  // 打开时重置缩放
-  useEffect(() => {
-    if (isOpen) {
-      setZoomLevel(1)
-    }
-  }, [isOpen])
+function OpenDiagram({ onClose, svgHtml }) {
+  const [zoomLevel, setZoomLevel] = useState(1)
 
   // ESC 关闭
   useEffect(() => {
-    if (!isOpen) return
-
     const handleEsc = (e) => {
       if (e.key === 'Escape' && onClose) {
         onClose()
@@ -33,20 +28,17 @@ export default function MermaidLightbox({ isOpen, onClose, svgHtml }) {
 
     window.addEventListener('keydown', handleEsc)
     return () => window.removeEventListener('keydown', handleEsc)
-  }, [isOpen, onClose])
+  }, [onClose])
 
   // 禁止背景滚动
   useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = 'hidden'
-    } else {
-      document.body.style.overflow = ''
-    }
+    const previous = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
 
     return () => {
-      document.body.style.overflow = ''
+      document.body.style.overflow = previous
     }
-  }, [isOpen])
+  }, [])
 
   // 缩放操作
   const zoomIn = useCallback(() => {
@@ -85,8 +77,6 @@ export default function MermaidLightbox({ isOpen, onClose, svgHtml }) {
     },
     [onClose]
   )
-
-  if (!isOpen) return null
 
   return (
     <div className="mermaid-lightbox-overlay" onClick={handleBackdropClick}>

@@ -16,12 +16,12 @@ import Footer from '../../components/layout/Footer'
 import Share from '../../components/common/Share'
 import Comment from '../../components/common/Comment'
 import ArticleCard from '../../components/article/ArticleCard'
-import Loading from '../../components/ui/Loading'
 import { ArticleDetailSkeleton } from '../../components/ui/Skeleton'
 import MermaidLightbox from '../../components/ui/MermaidLightbox'
 import { renderMarkdown, estimateReadingTime } from '../../utils/markdown'
 import { mockComments } from '../../constants/mockData'
 import { articleRepository } from '../../repositories/articleRepository'
+import { ResponseCode } from '../../utils/request'
 import { isArticleLiked, addLike, removeLike } from '../../utils/likeStorage'
 import './ArticleDetail.css'
 
@@ -107,6 +107,10 @@ const fitMermaidSvgToContent = (svg) => {
 
 export default function ArticleDetail() {
   const { id } = useParams()
+  return <ArticlePage key={id} id={id} />
+}
+
+function ArticlePage({ id }) {
   const [, startTransition] = useTransition()
 
   const [article, setArticle] = useState(null)
@@ -117,6 +121,7 @@ export default function ArticleDetail() {
   const [viewCount, setViewCount] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  const [retryCount, setRetryCount] = useState(0)
   const [comments, setComments] = useState([])
   const [relatedArticles, setRelatedArticles] = useState([])
   const [isMobileTocOpen, setIsMobileTocOpen] = useState(false)
@@ -126,23 +131,15 @@ export default function ArticleDetail() {
   const renderedContent = useMemo(() => renderMarkdown(article?.content || ''), [article?.content])
 
   useEffect(() => {
+    let cancelled = false
     const loadArticle = async () => {
-      setLoading(true)
-      setError(null)
-
       try {
         const response = await articleRepository.getArticleById(id)
-
-        if (response.error) {
-          setError(response.error)
-          return
-        }
+        if (cancelled) return
+        if (response.error) throw response.error
 
         const currentArticle = response.data
-        if (!currentArticle) {
-          setError(new Error('文章不存在'))
-          return
-        }
+        if (!currentArticle) return
 
         setArticle(currentArticle)
         setLikeCount(currentArticle.stats?.likes || 0)
@@ -151,15 +148,12 @@ export default function ArticleDetail() {
         // 从 localStorage 读取点赞状态
         setIsLiked(isArticleLiked(currentArticle.id))
 
-        // 立即结束加载状态，显示文章内容
-        setLoading(false)
-
         // 异步执行非关键操作
         startTransition(async () => {
           // 增加浏览量（非关键）
           try {
-            await articleRepository.incrementViews(currentArticle.id)
-            setViewCount((count) => count + 1)
+            const views = await articleRepository.incrementViews(currentArticle.id)
+            if (!cancelled && !views.error) setViewCount((count) => count + 1)
           } catch (error) {
             console.error('增加浏览量失败:', error)
           }
@@ -167,12 +161,13 @@ export default function ArticleDetail() {
           // 加载相关文章（延迟加载，优先显示主要内容）
           try {
             await new Promise(resolve => setTimeout(resolve, 100)) // 稍微延迟，让主要内容先渲染
+            if (cancelled) return
 
             const listResponse = await articleRepository.getArticleList({
               status: 'published',
             })
 
-            if (listResponse.data) {
+            if (!cancelled && listResponse.data) {
               const currentTags = (currentArticle.tags || []).map(getTagName)
               const currentCategory = getCategorySlug(currentArticle)
 
@@ -227,13 +222,15 @@ export default function ArticleDetail() {
           setComments(articleComments)
         }
       } catch (err) {
-        setError(err)
-        setLoading(false)
+        if (!cancelled) setError(err)
+      } finally {
+        if (!cancelled) setLoading(false)
       }
     }
 
     loadArticle()
-  }, [id])
+    return () => { cancelled = true }
+  }, [id, retryCount])
 
   useEffect(() => {
     if (!article || loading || error) return
@@ -262,12 +259,16 @@ export default function ArticleDetail() {
     return () => clearTimeout(timer)
   }, [article, loading, error, renderedContent])
 
-  // 设置文章内容 HTML（仅在 renderedContent 变化时执行，避免覆盖 mermaid SVG）
+  // 只移除渲染后与页头重复的首个一级标题，保留 Markdown 源文和后续同名章节。
   useEffect(() => {
-    if (contentRef.current && renderedContent.__html) {
-      contentRef.current.innerHTML = renderedContent.__html
+    const root = contentRef.current
+    if (!root || !renderedContent.__html) return
+    root.innerHTML = renderedContent.__html
+    const first = root.firstElementChild
+    if (first?.tagName === 'H1' && first.textContent.trim() === article?.title?.trim()) {
+      first.remove()
     }
-  }, [renderedContent])
+  }, [renderedContent, article?.title])
 
   // 渲染 Mermaid 图表
   useEffect(() => {
@@ -520,13 +521,24 @@ export default function ArticleDetail() {
   }
 
   if (error || !article) {
+    const notFound = !error || error.status === 404 || error.code === ResponseCode.NOT_FOUND
+    const retry = () => {
+      setError(null)
+      setLoading(true)
+      setRetryCount((count) => count + 1)
+    }
     return (
       <div className='page article-detail-page'>
         <Header />
         <main className='main article-detail-main article-detail-error-main'>
           <div className='container article-detail-error-container'>
             <div className='empty-state'>
-              <p>{error?.message || '文章不存在'}</p>
+              <p role='alert'>{notFound ? '文章不存在或已下线' : '文章加载失败，请稍后重试。'}</p>
+              {!notFound && (
+                <button type='button' className='btn btn-primary' onClick={retry}>
+                  重试
+                </button>
+              )}
               <Link to='/articles' className='btn'>
                 返回文章列表
               </Link>

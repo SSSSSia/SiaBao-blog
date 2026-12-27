@@ -2,6 +2,19 @@
   max-width: 1200px;
 }
 
+.revision-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border-left: 3px solid var(--color-accent);
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: 0.9375rem;
+}
+
 /* ===================================
    页面标题栏
    =================================== */

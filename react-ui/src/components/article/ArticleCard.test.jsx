@@ -66,8 +66,8 @@ describe('ArticleCard 组件', () => {
       </BrowserRouter>
     )
 
-    expect(screen.getByText('React')).toBeInTheDocument()
-    expect(screen.getByText('测试')).toBeInTheDocument()
+    expect(screen.getByText('#React')).toBeInTheDocument()
+    expect(screen.getByText('#测试')).toBeInTheDocument()
   })
 
   it('应该显示文章统计数据', () => {

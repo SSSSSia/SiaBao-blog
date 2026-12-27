@@ -8,16 +8,16 @@ are prevented at upload time.
 Cleanup functions:
 1. cleanup_article_images - Clean unused images when saving articles
 2. cleanup_old_avatar - Clean old avatar when updating site config
-3. delete_images_by_article - Delete all images when deleting an article
+3. delete_images_by_article - Delete only unreferenced images when deleting an article
 """
+import json
+import logging
 import re
 from pathlib import Path
 
-from app.services.file_repository import (
-    POSTS_DIR,
-    _load_index,
-)
+from app.services import file_repository as repo
 
+logger = logging.getLogger(__name__)
 
 # 图片存储目录
 UPLOAD_DIR = Path(__file__).parent.parent.parent / "public" / "uploads"
@@ -43,8 +43,54 @@ def extract_image_paths_from_markdown(content: str) -> set[str]:
     return image_paths
 
 
+def _unused_files(article_id: str, content: str | None = None) -> list[Path]:
+    """扫描完成再删除。删除文章时原文已移除，索引中仍可能保留其条目。"""
+    prefix = f"/public/uploads/{article_id}/"
+    try:
+        candidates = {
+            path for path in (UPLOAD_DIR / article_id).iterdir() if path.is_file()
+        }
+
+        def protect(text: str) -> None:
+            # 匹配实际文件路径，兼容绝对 URL、查询参数、HTML 和引用式 Markdown。
+            if prefix in text:
+                candidates.difference_update({p for p in candidates if prefix + p.name in text})
+
+        index = repo._load_index()
+        if not repo.INDEX_FILE.is_file():
+            return []
+        posts = {p.stem: p for p in repo.POSTS_DIR.iterdir() if p.suffix == ".md"}
+        if index.keys() - posts.keys() - {article_id}:
+            return []
+        if content is not None:
+            if article_id not in posts or article_id not in index:
+                return []
+            protect(content)
+        for key, meta in index.items():
+            if key != article_id or content is not None:
+                protect(meta.get("cover") or "")
+        for key, post in posts.items():
+            if key != article_id or content is not None:
+                protect(post.read_text(encoding="utf-8-sig"))
+
+        try:
+            revisions = list((repo.DATA_DIR / "revisions").iterdir())
+        except FileNotFoundError:
+            revisions = []
+        for path in revisions:
+            if path.suffix == ".json":
+                revision = json.loads(path.read_text(encoding="utf-8-sig"))
+                if not isinstance(revision, dict) or not isinstance(revision.get("content"), str):
+                    return []
+                protect(revision["content"])
+        return list(candidates)
+    except (OSError, ValueError, TypeError, repo.ArticleIndexError):
+        logger.warning("无法核对全部文章和修订稿，跳过文章 %s 的图片清理", article_id)
+        return []
+
+
 def delete_images_by_article(article_id: str) -> int:
-    """删除指定文章的所有图片.
+    """删除指定文章目录中没有其他引用的图片.
 
     Args:
         article_id: 文章 ID
@@ -58,10 +104,9 @@ def delete_images_by_article(article_id: str) -> int:
 
     count = 0
     try:
-        for file in article_dir.iterdir():
-            if file.is_file():
-                file.unlink()
-                count += 1
+        for file in _unused_files(article_id):
+            file.unlink()
+            count += 1
         # 删除空目录
         if article_dir.exists() and not any(article_dir.iterdir()):
             article_dir.rmdir()
@@ -87,38 +132,19 @@ def cleanup_article_images(article_id: str, article_content: str) -> dict:
     if not article_dir.exists():
         return {"deleted_count": 0, "freed_space": 0, "freed_space_mb": 0}
 
-    # 提取文章中引用的图片路径
-    used_images = extract_image_paths_from_markdown(article_content)
-
-    # 添加 frontmatter 中的 cover 图片（如果有的话）
-    index_data = _load_index()
-    article_meta = index_data.get(article_id, {})
-    cover = article_meta.get("cover")
-    if cover:
-        used_images.add(cover)
-
     deleted_count = 0
     freed_space = 0
 
-    # 遍历文章目录中的所有图片文件
-    for ext in {".jpg", ".jpeg", ".png", ".gif", ".svg", ".webp"}:
-        for img_file in article_dir.glob(f"*{ext}"):
-            if not img_file.is_file():
-                continue
-
-            # 计算相对路径
-            relative_path = f"/public/uploads/{article_id}/{img_file.name}"
-
-            # 如果图片未被引用，则删除
-            if relative_path not in used_images:
-                file_size = img_file.stat().st_size
-                try:
-                    img_file.unlink()
-                    deleted_count += 1
-                    freed_space += file_size
-                except OSError:
-                    # 删除失败，跳过
-                    pass
+    for img_file in _unused_files(article_id, article_content):
+        if img_file.suffix not in {".jpg", ".jpeg", ".png", ".gif", ".svg", ".webp"}:
+            continue
+        try:
+            file_size = img_file.stat().st_size
+            img_file.unlink()
+            deleted_count += 1
+            freed_space += file_size
+        except OSError:
+            continue
 
     # 如果目录为空，删除目录
     if article_dir.exists() and not any(article_dir.iterdir()):

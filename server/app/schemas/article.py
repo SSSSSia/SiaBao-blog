@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ArticleStats(BaseModel):
@@ -46,6 +46,21 @@ class ArticleUpdate(BaseModel):
     tags: list[str] | None = None
     status: Literal["draft", "published"] | None = None
     published_at: datetime | None = None
+    base_updated_at: datetime | None = None
+    revision_id: str | None = None
+
+
+class ArticleRevision(BaseModel):
+    """仅供管理员继续编辑，允许稍后再补齐分类和标签。"""
+
+    title: str = Field(max_length=200)
+    content: str
+    excerpt: str | None = None
+    category: str = Field(default="", max_length=50)
+    tags: list[str] = Field(default_factory=list)
+    published_at: datetime | None = None
+    base_updated_at: datetime
+    revision_id: str | None = None
 
 
 class ArticleListItem(BaseModel):
@@ -73,9 +88,7 @@ class ArticleResponse(ArticleBase):
     created_at: datetime
     stats: ArticleStats = Field(default_factory=ArticleStats)
 
-    class Config:
-        """Pydantic config."""
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class ArticleListResponse(BaseModel):

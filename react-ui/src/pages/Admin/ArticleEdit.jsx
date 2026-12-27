@@ -1,10 +1,11 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { Save, FileText, Eye, AlertCircle, Sparkles } from 'lucide-react'
+import { Save, Eye, AlertCircle, Sparkles } from 'lucide-react'
 import { toast } from 'react-toastify'
 import { articleRepository } from '../../repositories/articleRepository'
 import { articleApi } from '../../api/articles'
 import { adminToast } from '../../utils/adminToast'
+import { confirm } from '../../utils/confirmDialog'
 import { useUnsavedChangesGuard } from '../../hooks/useUnsavedChangesGuard'
 import { generateTempArticleId, isTempArticleId } from '../../utils/image'
 import MarkdownEditor from '../../components/article/MarkdownEditor'
@@ -23,6 +24,10 @@ const generateSlug = (title) => {
 
 function ArticleEdit() {
   const { id } = useParams()
+  return <ArticleEditor key={id || 'new'} id={id} />
+}
+
+function ArticleEditor({ id }) {
   const navigate = useNavigate()
   const isEdit = !!id
 
@@ -66,7 +71,7 @@ function ArticleEdit() {
   }
 
   // Format ISO date to text format (YYYY-MM-DD HH:mm)
-  const formatISOToText = (isoString) => {
+  const formatISOToText = useCallback((isoString) => {
     if (!isoString) return ''
     try {
       const date = new Date(isoString)
@@ -81,25 +86,23 @@ function ArticleEdit() {
       console.warn('Failed to format ISO date:', isoString, e)
       return ''
     }
-  }
+  }, [])
 
-  const initialData = {
-    title: '',
-    content: '',
-    category: '',
-    tags: '',
-    excerpt: '',
-    publishedAt: '', // Empty by default, will be set for new articles
-  }
-
-  const [formData, setFormData] = useState(initialData)
+  const [formData, setFormData] = useState(() => ({
+    title: '', content: '', category: '', tags: '', excerpt: '',
+    publishedAt: isEdit ? '' : getCurrentTimeForInput(),
+  }))
+  const [savedForm, setSavedForm] = useState(formData)
   const [initialArticle, setInitialArticle] = useState(null)
-  const [loading, setLoading] = useState(false)
+  const [revision, setRevision] = useState(null)
+  const [loading, setLoading] = useState(isEdit)
   const [saving, setSaving] = useState(false)
-  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
+  const [saveError, setSaveError] = useState('')
+  const hasUnsavedChanges = Object.keys(formData).some(key => formData[key] !== savedForm[key])
+  const published = initialArticle?.status === 'published'
   const [errors, setErrors] = useState({})
   const [loadError, setLoadError] = useState(null)
-  const [tempArticleId, setTempArticleId] = useState(null)
+  const [tempArticleId] = useState(() => isEdit ? null : generateTempArticleId())
 
   // 当前编辑页的规范化路径，供未保存守卫 bounce-back 使用
   const currentEditPath = `/admin/articles/${id ? `${id}/edit` : 'new'}`
@@ -115,22 +118,30 @@ function ArticleEdit() {
   const [generatedSummary, setGeneratedSummary] = useState('')
   const [showAISummaryModal, setShowAISummaryModal] = useState(false)
 
-  // 为新文章生成临时 ID
-  useEffect(() => {
-    if (!isEdit && !tempArticleId) {
-      setTempArticleId(generateTempArticleId())
+  const showSavedArticle = useCallback((article) => {
+    const fields = {
+      title: article.title || '',
+      content: article.content || '',
+      category: article.category || '',
+      tags: Array.isArray(article.tags) ? article.tags.join(', ') : article.tags || '',
+      excerpt: article.excerpt || '',
+      publishedAt: formatISOToText(article.published_at),
     }
-  }, [isEdit, tempArticleId])
+    setFormData(fields)
+    setSavedForm(fields)
+    setErrors({})
+    setSaveError('')
+  }, [formatISOToText])
 
   useEffect(() => {
     if (!(isEdit && id)) return
 
-    setLoading(true)
-    setLoadError(null)
+    let active = true
 
     const loadArticle = async () => {
       try {
         const response = await articleRepository.getArticleById(id)
+        if (!active) return
 
         if (response.error) {
           setLoadError(response.error)
@@ -145,66 +156,47 @@ function ArticleEdit() {
           return
         }
 
-        // Handle published_at - convert to text format (YYYY-MM-DD HH:mm)
-        const publishedAtValue =
-          formatISOToText(article.published_at) || getCurrentTimeForInput()
-
-        const data = {
-          title: article.title || '',
-          content: article.content || '',
-          category: article.category || '',
-          tags: Array.isArray(article.tags)
-            ? article.tags.join(', ')
-            : article.tags || '',
-          excerpt: article.excerpt || '',
-          publishedAt: publishedAtValue,
-        }
-        setFormData(data)
+        const copy = article.status === 'published' ? await articleApi.getRevision(id) : null
+        if (!active) return
         setInitialArticle(article)
+        setRevision(copy)
+        showSavedArticle(copy || article)
       } catch (error) {
+        if (!active) return
         console.error('加载文章失败:', error)
         setLoadError(error)
         toast.error('加载文章失败', { autoClose: 1500 })
       } finally {
-        setLoading(false)
+        if (active) setLoading(false)
       }
     }
 
     loadArticle()
-  }, [isEdit, id, navigate])
+    return () => { active = false }
+  }, [isEdit, id, navigate, showSavedArticle])
 
-  // Set current time for new articles (not when editing)
-  useEffect(() => {
-    if (!isEdit) {
-      setFormData((prev) => ({
-        ...prev,
-        publishedAt: getCurrentTimeForInput(),
-      }))
-    }
-  }, [isEdit])
-
-  const validateForm = () => {
+  const validateForm = (workingCopy) => {
     const newErrors = {}
 
-    if (!formData.title.trim()) {
+    if (!workingCopy && !formData.title.trim()) {
       newErrors.title = '请输入文章标题'
-    } else if (formData.title.trim().length < 2) {
+    } else if (!workingCopy && formData.title.trim().length < 2) {
       newErrors.title = '标题至少需要 2 个字符'
     } else if (formData.title.trim().length > 200) {
       newErrors.title = '标题不能超过 200 个字符'
     }
 
-    if (!formData.content.trim()) {
+    if (!workingCopy && !formData.content.trim()) {
       newErrors.content = '请输入文章内容'
-    } else if (formData.content.trim().length < 10) {
+    } else if (!workingCopy && formData.content.trim().length < 10) {
       newErrors.content = '内容至少需要 10 个字符'
     }
 
-    if (!formData.category.trim()) {
+    if (!workingCopy && !formData.category.trim()) {
       newErrors.category = '请输入文章分类'
     }
 
-    if (!formData.tags.trim()) {
+    if (!workingCopy && !formData.tags.trim()) {
       newErrors.tags = '请输入文章标签'
     }
 
@@ -253,24 +245,6 @@ function ArticleEdit() {
         [event.target.name]: '',
       }))
     }
-
-    const hasChanges = isEdit
-      ? JSON.stringify(newFormData) !==
-        JSON.stringify({
-          title: initialArticle?.title || '',
-          content: initialArticle?.content || '',
-          category: initialArticle?.category || '',
-          tags: Array.isArray(initialArticle?.tags)
-            ? initialArticle.tags.join(', ')
-            : initialArticle?.tags || '',
-          excerpt: initialArticle?.excerpt || '',
-          publishedAt: formatISOToText(initialArticle?.published_at),
-        })
-      : Object.keys(newFormData).some(
-          (key) => newFormData[key] !== initialData[key],
-        )
-
-    setHasUnsavedChanges(hasChanges)
   }
 
   const handleCancel = () => {
@@ -281,8 +255,25 @@ function ArticleEdit() {
     }
   }
 
-  const handleSave = async (status = 'draft') => {
-    const validationResult = validateForm()
+  const handleDiscard = () => {
+    confirm('放弃修订稿和本页未保存的修改？已发布的文章将保持原样。', async () => {
+      setSaving(true)
+      try {
+        await articleApi.discardRevision(id, revision.revision_id)
+        setRevision(null)
+        showSavedArticle(initialArticle)
+        adminToast.saveSuccess('已恢复线上版本')
+      } catch (error) {
+        setSaveError(error.message)
+      } finally {
+        setSaving(false)
+      }
+    }, { confirmText: '确认放弃', cancelText: '继续编辑' })
+  }
+
+  const handleSave = async (status) => {
+    const workingCopy = published && status === 'draft'
+    const validationResult = validateForm(workingCopy)
     if (!validationResult.valid) {
       // Build detailed error message with error details
       const fieldNames = {
@@ -321,35 +312,46 @@ function ArticleEdit() {
     }
 
     setSaving(true)
+    setSaveError('')
 
     try {
       const title = formData.title.trim()
+      const previous = revision || initialArticle
+      // 表单只显示到分钟。未改日期时保留服务端的精度和时区。
+      const publishedAt = previous && formData.publishedAt === formatISOToText(previous.published_at)
+        ? previous.published_at
+        : parseDateToISO(formData.publishedAt)
       const articleData = {
         title,
-        slug: generateSlug(title),
-        content: formData.content.trim(),
-        excerpt: formData.excerpt.trim() || formData.content.substring(0, 100),
+        content: formData.content,
+        excerpt: formData.excerpt.trim() || (workingCopy ? '' : formData.content.substring(0, 100)),
         category: formData.category.trim(),
         tags: formData.tags
           .split(',')
           .map((tag) => tag.trim())
           .filter((tag) => tag),
-        status,
-        // Convert text format to ISO
-        published_at: parseDateToISO(formData.publishedAt),
+        published_at: publishedAt,
+        base_updated_at: revision?.base_updated_at ?? initialArticle?.updated_at,
+        revision_id: revision?.revision_id,
       }
 
+      if (workingCopy) {
+        const copy = await articleApi.saveRevision(id, articleData)
+        setRevision(copy)
+        showSavedArticle(copy)
+        adminToast.saveSuccess('修订稿已保存，线上文章保持不变')
+        return
+      }
+
+      articleData.status = status
       if (isEdit && id) {
         const response = await articleRepository.updateArticle(id, articleData)
-        if (response.error) {
-          adminToast.saveError(`保存失败: ${response.error.message}`)
-          return
-        }
+        if (response.error) throw response.error
 
         adminToast.saveSuccess(
           status === 'published' ? '文章已发布' : '草稿已保存',
         )
-        setHasUnsavedChanges(false)
+        setSavedForm(formData)
 
         if (status === 'published') {
           navigate('/admin/articles')
@@ -357,9 +359,10 @@ function ArticleEdit() {
         }
 
         setInitialArticle(response.data)
+        showSavedArticle(response.data)
       } else {
         // 新文章：传递临时 ID 用于图片迁移
-        const createData = tempArticleId ? { ...articleData, temp_article_id: tempArticleId } : articleData
+        const createData = { ...articleData, slug: generateSlug(title), temp_article_id: tempArticleId }
         const response = await articleRepository.createArticle(createData)
         if (response.error) {
           adminToast.saveError(`保存失败: ${response.error.message}`)
@@ -369,24 +372,16 @@ function ArticleEdit() {
         adminToast.saveSuccess(
           status === 'published' ? '文章已发布' : '草稿已保存',
         )
-        setHasUnsavedChanges(false)
+        setSavedForm(formData)
 
         const newArticle = response.data
-        // 清除临时 ID，后续保存不再使用
-        setTempArticleId(null)
         navigate(`/admin/articles/${newArticle.id}/edit`, { replace: true })
       }
     } catch (error) {
-      console.error('保存失败:', error)
-      adminToast.saveError('保存失败，请重试')
+      setSaveError(error.message || '保存失败，请重试')
     } finally {
       setSaving(false)
     }
-  }
-
-  const handleSubmit = (event) => {
-    event.preventDefault()
-    handleSave('published')
   }
 
   const handleGenerateAISummary = async () => {
@@ -406,7 +401,7 @@ function ArticleEdit() {
     setAiSummaryLoading(true)
 
     try {
-      const response = await articleApi.generateAISummary(articleId)
+      const response = await articleApi.generateAISummary(articleId, revision?.revision_id)
 
       if (response.error) {
         adminToast.saveError(`生成摘要失败: ${response.error.message}`)
@@ -485,7 +480,17 @@ function ArticleEdit() {
         )}
       </div>
 
-      <form onSubmit={handleSubmit} className='edit-form'>
+      {published && (
+        <div className='revision-notice'>
+          <span>{revision ? '正在编辑已保存的修订稿。' : '本文已发布。'}保存修订稿不会改变线上内容。</span>
+          {revision && (
+            <button type='button' className='btn' onClick={handleDiscard} disabled={saving}>
+              放弃修订稿
+            </button>
+          )}
+        </div>
+      )}
+      <form onSubmit={(event) => event.preventDefault()} className='edit-form'>
         <div className='form-group'>
           <label htmlFor='title'>
             标题 <span className='required'>*</span>
@@ -587,11 +592,7 @@ function ArticleEdit() {
           <MarkdownEditor
             value={formData.content}
             onChange={(value) => {
-              const newFormData = {
-                ...formData,
-                content: value,
-              }
-              setFormData(newFormData)
+              setFormData((prev) => ({ ...prev, content: value }))
 
               if (errors.content) {
                 setErrors((prev) => ({
@@ -599,24 +600,6 @@ function ArticleEdit() {
                   content: '',
                 }))
               }
-
-              const hasChanges = isEdit
-                ? JSON.stringify(newFormData) !==
-                  JSON.stringify({
-                    title: initialArticle?.title || '',
-                    content: initialArticle?.content || '',
-                    category: initialArticle?.category || '',
-                    tags: Array.isArray(initialArticle?.tags)
-                      ? initialArticle.tags.join(', ')
-                      : initialArticle?.tags || '',
-                    excerpt: initialArticle?.excerpt || '',
-                    publishedAt: formatISOToText(initialArticle?.published_at),
-                  })
-                : Object.keys(newFormData).some(
-                    (key) => newFormData[key] !== initialData[key],
-                  )
-
-              setHasUnsavedChanges(hasChanges)
             }}
             placeholder='输入文章内容(支持 Markdown)'
             disabled={saving}
@@ -629,6 +612,7 @@ function ArticleEdit() {
           )}
         </div>
 
+        {saveError && <p role='alert' className='error-message'>{saveError}</p>}
         <div className='form-actions'>
           <button
             type='button'
@@ -645,11 +629,11 @@ function ArticleEdit() {
             disabled={saving}
           >
             <Save size={16} />
-            {saving ? '保存中..' : '保存草稿'}
+            {saving ? '保存中…' : published ? '保存修订稿' : '保存草稿'}
           </button>
-          <button type='submit' className='btn btn-primary' disabled={saving}>
+          <button type='button' className='btn btn-primary' onClick={() => handleSave('published')} disabled={saving}>
             <Eye size={16} />
-            {saving ? '发布中..' : '发布'}
+            {saving ? '处理中…' : published ? '发布更新' : '发布'}
           </button>
         </div>
       </form>

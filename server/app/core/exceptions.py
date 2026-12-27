@@ -9,6 +9,15 @@ from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.response import R, RJSONResponse
+from app.services.file_repository import ArticleConflictError, ArticleIndexError
+
+
+async def article_storage_error(request: Request, exc: Exception) -> RJSONResponse:
+    if isinstance(exc, ArticleConflictError):
+        return RJSONResponse(content=R.fail(message=str(exc), code="409"), status_code=409)
+    return RJSONResponse(
+        content=R.error(message="文章索引暂不可用，请稍后重试", code="503"), status_code=503
+    )
 
 
 async def http_exception_handler(
@@ -118,6 +127,8 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     # Handle RequestValidationError
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
+    app.add_exception_handler(ArticleConflictError, article_storage_error)
+    app.add_exception_handler(ArticleIndexError, article_storage_error)
 
     # Handle all other exceptions
     app.add_exception_handler(Exception, general_exception_handler)

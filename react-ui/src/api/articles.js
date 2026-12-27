@@ -47,6 +47,11 @@ export const articleApi = {
     return get(`${API_BASE}/articles/${article_id}`);
   },
 
+  getRevision: (id) => get(`${API_BASE}/articles/${id}/revision`),
+  saveRevision: (id, fields) => put(`${API_BASE}/articles/${id}/revision`, fields),
+  discardRevision: (id, revisionId) =>
+    del(`${API_BASE}/articles/${id}/revision?revision_id=${encodeURIComponent(revisionId)}`),
+
   /**
    * 创建文章（需要认证）
    * @param {Object} data - 文章数据
@@ -172,9 +177,10 @@ export const articleApi = {
    * @param {number|string} id - 文章 ID
    * @returns {Promise}
    */
-  generateAISummary: (article_id) => {
+  generateAISummary: (article_id, revisionId) => {
     // AI generation can be slower on cloud servers.
-    return post(`${API_BASE}/articles/${article_id}/ai-summary`, {}, {}, 180000);
+    const query = revisionId ? `?revision_id=${encodeURIComponent(revisionId)}` : '';
+    return post(`${API_BASE}/articles/${article_id}/ai-summary${query}`, {}, {}, 180000);
   },
 };
 

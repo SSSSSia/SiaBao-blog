@@ -206,7 +206,9 @@ renderer.code = function({ text, lang }) {
     try {
       const highlighted = hljs.highlight(text, { language: lang }).value;
       return `<pre><code class="hljs language-${lang}">${highlighted}</code></pre>`;
-    } catch (_) {}
+    } catch {
+      // 指定语言解析失败时，交给下面的自动检测。
+    }
   }
   return `<pre><code class="hljs">${hljs.highlightAuto(text).value}</code></pre>`;
 };

@@ -35,8 +35,6 @@ export default function Share({ title, url }) {
         textArea.select();
         try {
           document.execCommand('copy');
-        } catch (err) {
-          throw err;
         } finally {
           document.body.removeChild(textArea);
         }

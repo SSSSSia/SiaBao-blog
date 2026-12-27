@@ -17,7 +17,8 @@
   <a href="#-技术栈">技术栈</a> •
   <a href="#-快速开始">快速开始</a> •
   <a href="#-部署">部署</a> •
-  <a href="#-文档">文档</a>
+  <a href="#-文档">文档</a> •
+  <a href="./DEVELOPMENT_PLAN.md">阶段性开发计划</a>
 </p>
 
 ---

@@ -117,8 +117,6 @@ export default function About() {
         textArea.select()
         try {
           document.execCommand('copy')
-        } catch (err) {
-          throw err
         } finally {
           document.body.removeChild(textArea)
         }

@@ -9,7 +9,8 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from datetime import datetime
+import shutil
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Literal
@@ -18,6 +19,7 @@ from uuid import uuid4
 import frontmatter
 
 from app.core.config import get_settings
+from app.schemas.article import ArticleListItem
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
@@ -112,18 +114,39 @@ def _ensure_directories() -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 
-def _load_index() -> dict[str, dict]:
-    """Load article index from file."""
-    if not INDEX_FILE.exists():
-        return {}
+class ArticleIndexError(RuntimeError):
+    """索引无法安全读取或与文章文件不一致。"""
+
+
+def _load_index(*, for_write: bool = False) -> dict[str, dict]:
+    """只有空站允许缺少索引。写入前核对所有文件，避免覆盖不完整的索引。"""
     try:
-        # Use utf-8-sig to handle UTF-8 BOM if present
-        with open(INDEX_FILE, encoding="utf-8-sig") as f:
-            data = json.load(f)
+        try:
+            with INDEX_FILE.open(encoding="utf-8-sig") as f:
+                data = json.load(f)
+        except FileNotFoundError:
+            data = {}
+
+        if not isinstance(data, dict):
+            raise ValueError("索引根节点必须是对象")
+        for article_id, meta in data.items():
+            if not isinstance(meta, dict) or meta.get("id") != article_id:
+                raise ValueError("索引条目与文章 ID 不匹配")
+            # 旧索引可能缺少可选字段或有早期格式的日期，不在每次读取时重新解释。
+            if not isinstance(meta.get("title"), str):
+                raise ValueError("索引中的文章标题无效")
+
+        if for_write or not data:
+            try:
+                post_ids = {p.stem for p in POSTS_DIR.iterdir() if p.suffix == ".md"}
+            except FileNotFoundError:
+                post_ids = set()
+            if post_ids != data.keys():
+                raise ValueError("文章目录与索引中的 ID 不一致")
         return data
-    except (OSError, json.JSONDecodeError) as e:
-        logger.warning("Failed to load index file: %s", e)
-        return {}
+    except (OSError, ValueError) as exc:
+        logger.error("无法加载文章索引，请离线校验：%s", type(exc).__name__)
+        raise ArticleIndexError("文章索引异常，请检查数据并离线校验索引") from exc
 
 
 def _save_index_atomic(index_data: dict[str, dict]) -> None:
@@ -276,44 +299,42 @@ def _parse_frontmatter_text(text: str):
 
 
 def _frontmatter_dump_file(md_file: Path, content: str, metadata: dict) -> None:
-    """Write markdown frontmatter in a package-version-compatible way."""
-    post_cls = getattr(frontmatter, "Post", None)
-    dump_fn = getattr(frontmatter, "dump", None)
-    if callable(post_cls) and callable(dump_fn):
-        try:
-            post = post_cls(content, **metadata)
-            with open(md_file, "wb") as f:
-                dump_fn(post, f)
-            return
-        except Exception:
-            logger.warning("frontmatter.dump failed for %s, falling back to local writer", md_file)
+    """不同版本的 dump 对流类型要求不同，统一用 dumps 序列化后原子替换。"""
+    text = frontmatter.dumps(frontmatter.Post(content, **metadata))
+    temp = md_file.with_suffix(f".{uuid4()}.tmp")
+    try:
+        temp.write_text(text, encoding="utf-8", newline="\n")
+        temp.replace(md_file)
+    finally:
+        temp.unlink(missing_ok=True)
 
-    lines = ["---"]
-    for key, value in metadata.items():
-        if isinstance(value, list):
-            lines.append(f"{key}:")
-            for item in value:
-                lines.append(f"- {item}")
-            continue
 
-        if value is None:
-            lines.append(f"{key}:")
-            continue
+def _save_article_files(md_file: Path, content: str, metadata: dict, index_data: dict) -> None:
+    """在索引锁内保存文章。先留存原文，避免索引替换失败时公开未发布的正文。"""
+    backup = md_file.with_suffix(f".{uuid4()}.bak") if md_file.exists() else None
+    try:
+        if backup:
+            shutil.copy2(md_file, backup)
+        _frontmatter_dump_file(md_file, content, metadata)
+    except Exception:
+        if backup:
+            backup.unlink(missing_ok=True)
+        raise
 
-        text_value = str(value)
-        needs_quote = any(ch in text_value for ch in [":", "#"]) or text_value != text_value.strip()
-        if needs_quote:
-            escaped = text_value.replace("'", "''")
-            lines.append(f"{key}: '{escaped}'")
+    try:
+        _save_index_atomic(index_data)
+    except Exception:
+        if backup:
+            # 恢复失败时保留备份，供人工修复。
+            backup.replace(md_file)
         else:
-            lines.append(f"{key}: {text_value}")
-
-    lines.append("---")
-    lines.append("")
-    lines.append(content or "")
-
-    with open(md_file, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines))
+            md_file.unlink(missing_ok=True)
+        raise
+    if backup:
+        try:
+            backup.unlink()
+        except OSError:
+            logger.warning("文章已保存，但未能清理原文备份：%s", backup)
 
 
 async def get_articles(
@@ -362,10 +383,13 @@ async def get_article_by_id(article_id: str) -> dict | None:
         index_data = _load_index()
         article_meta = index_data.get(article_id)
 
+    # 未收录的 Markdown 交由离线校验处理，读取详情不能改写索引或发布文章。
+    if not article_meta:
+        return None
+
     md_file = POSTS_DIR / f"{article_id}.md"
     if not md_file.exists():
-        if article_meta:
-            logger.warning("Article %s exists in index but markdown file is missing", article_id)
+        logger.warning("Article %s exists in index but markdown file is missing", article_id)
         return None
 
     try:
@@ -373,39 +397,6 @@ async def get_article_by_id(article_id: str) -> dict | None:
     except Exception:
         logger.exception("Failed to parse markdown file for article %s: %s", article_id, md_file)
         return None
-
-    # If index entry is missing but markdown exists, rebuild minimal metadata.
-    if not article_meta:
-        metadata = post.metadata or {}
-        now = datetime.utcnow().isoformat()
-        title = str(metadata.get("title") or article_id)
-        slug = str(metadata.get("slug") or article_id)
-        tags = metadata.get("tags") or []
-        if not isinstance(tags, list):
-            tags = [str(tags)]
-        tags = [str(tag) for tag in tags]
-        status = metadata.get("status")
-        if status not in {"draft", "published"}:
-            status = "draft"
-
-        article_meta = {
-            "id": article_id,
-            "title": title,
-            "slug": slug,
-            "excerpt": metadata.get("excerpt"),
-            "category": str(metadata.get("category") or "Uncategorized"),
-            "tags": tags,
-            "status": status,
-            "published_at": metadata.get("published_at"),
-            "created_at": metadata.get("created_at") or now,
-            "updated_at": metadata.get("updated_at") or now,
-        }
-
-        async with _index_lock:
-            index_data = _load_index()
-            index_data[article_id] = article_meta
-            _save_index_atomic(index_data)
-        logger.warning("Rebuilt missing index entry for article %s from markdown", article_id)
 
     # Combine metadata and content
     article = article_meta.copy()
@@ -440,16 +431,16 @@ async def create_article(article_data: dict, temp_article_id: str | None = None)
         temp_article_id: 临时文章 ID（可选），用于迁移临时上传的图片
     """
     async with _index_lock:
-        index_data = _load_index()
+        index_data = _load_index(for_write=True)
         existing_slugs = {meta.get("slug", "") for meta in index_data.values()}
 
         # Generate unique ID and slug
         article_id = str(uuid4())
         title = article_data.get("title", "未命名文章")
-        slug = article_data.get("slug") or _generate_slug(title, existing_slugs)
+        slug = article_data.get("slug") or _generate_slug(title, existing_slugs) or article_id
 
         # Timestamp
-        now = datetime.utcnow().isoformat()
+        now = datetime.now(UTC).replace(tzinfo=None).isoformat()
 
         # Handle published_at: use provided value, or current time if status is published and no published_at is set
         published_at = article_data.get("published_at")
@@ -472,11 +463,14 @@ async def create_article(article_data: dict, temp_article_id: str | None = None)
             "created_at": now,
             "updated_at": now,
         }
+        # 导入也经过此处，先校验待写入的数据，避免无效条目影响后续读取。
+        ArticleListItem.model_validate(article_meta)
 
         # Create frontmatter content
         frontmatter_data = {
             "title": article_meta["title"],
             "slug": article_meta["slug"],
+            "excerpt": article_meta["excerpt"],
             "category": article_meta["category"],
             "tags": article_meta["tags"],
             "status": article_meta["status"],
@@ -491,11 +485,8 @@ async def create_article(article_data: dict, temp_article_id: str | None = None)
         _ensure_directories()
         md_file = POSTS_DIR / f"{article_id}.md"
 
-        _frontmatter_dump_file(md_file, content, frontmatter_data)
-
-        # Update index
         index_data[article_id] = article_meta
-        _save_index_atomic(index_data)
+        _save_article_files(md_file, content, frontmatter_data, index_data)
 
         # 迁移临时图片（如果有）- 必须在 return 之前执行
         if temp_article_id and temp_article_id.startswith("temp_"):
@@ -530,17 +521,92 @@ async def create_article(article_data: dict, temp_article_id: str | None = None)
         return {**article_meta, "content": content}
 
 
+class ArticleConflictError(Exception):
+    """线上版本或工作副本已变化，本次操作不能覆盖它。"""
+
+
+def _revision_path(article_id: str) -> Path:
+    # 只在持有索引锁且确认 ID 存在后使用，避免写入公开目录或 posts。
+    return DATA_DIR / "revisions" / f"{article_id}.json"
+
+
+def _read_revision(article_id: str) -> dict | None:
+    try:
+        return json.loads(_revision_path(article_id).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+
+
+def _check_version(meta: dict, data: dict) -> dict | None:
+    base = data.get("base_updated_at")
+    if base and datetime.fromisoformat(base) != datetime.fromisoformat(meta["updated_at"]):
+        raise ArticleConflictError("线上文章已更新，请保留本次修改并重新打开文章")
+    revision = _read_revision(meta["id"])
+    if data.get("revision_id") != (revision and revision["revision_id"]):
+        if revision and "content" not in data and "status" in data:
+            raise ArticleConflictError("请先在编辑页发布或放弃修订稿，再切换文章状态")
+        raise ArticleConflictError("修订稿已变化，请保留本次修改并重新打开文章")
+    return revision
+
+
+async def get_revision(article_id: str) -> dict | None:
+    async with _index_lock:
+        if article_id not in _load_index():
+            raise KeyError(article_id)
+        return _read_revision(article_id)
+
+
+async def save_revision(article_id: str, data: dict) -> dict | None:
+    async with _index_lock:
+        meta = _load_index(for_write=True).get(article_id)
+        if not meta:
+            return None
+        if meta["status"] != "published":
+            raise ArticleConflictError("仅已发布的文章可以保存修订稿")
+        _check_version(meta, data)
+        revision = {**data, "revision_id": str(uuid4())}
+        path = _revision_path(article_id)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temp = path.with_suffix(".tmp")
+        try:
+            temp.write_text(json.dumps(revision, ensure_ascii=False), encoding="utf-8")
+            temp.replace(path)
+        finally:
+            temp.unlink(missing_ok=True)
+        return revision
+
+
+async def discard_revision(article_id: str, revision_id: str) -> bool:
+    async with _index_lock:
+        meta = _load_index(for_write=True).get(article_id)
+        if not meta:
+            return False
+        _check_version(meta, {"revision_id": revision_id})
+        _revision_path(article_id).unlink()
+        return True
+
+
 async def update_article(article_id: str, article_data: dict) -> dict | None:
     """Update existing article."""
     content = None  # Initialize content variable for later use
 
     async with _index_lock:
-        index_data = _load_index()
+        index_data = _load_index(for_write=True)
 
         if article_id not in index_data:
             return None
 
         existing_meta = index_data[article_id]
+        if (existing_meta["status"] == "published" and not article_data.get("base_updated_at")
+                and {"title", "content"}.intersection(article_data)):
+            raise ArticleConflictError("缺少线上版本信息，请保留修改并刷新编辑器")
+        # 管理页可单独切换状态，旧版编辑器不能以草稿覆盖已发布的正文。
+        if existing_meta["status"] == "published" and article_data.get("status") == "draft":
+            if set(article_data) != {"status"}:
+                raise ArticleConflictError("请刷新编辑器后保存修订稿。下线请使用文章管理页")
+        revision = _check_version(existing_meta, article_data)
+        if revision and (article_data.get("status") != "published" or "content" not in article_data):
+            raise ArticleConflictError("请先发布或放弃修订稿")
         updated_meta = existing_meta.copy()
 
         # Update fields from article_data
@@ -557,10 +623,11 @@ async def update_article(article_id: str, article_data: dict) -> dict | None:
             # Set published_at when transitioning to published (only if not manually set)
             if (
                 article_data["status"] == "published"
-                and updated_meta["status"] != "published"
+                and existing_meta["status"] != "published"
                 and "published_at" not in article_data
+                and not existing_meta.get("published_at")
             ):
-                updated_meta["published_at"] = datetime.utcnow().isoformat()
+                updated_meta["published_at"] = datetime.now(UTC).replace(tzinfo=None).isoformat()
 
         # Allow manual override of published_at
         if "published_at" in article_data:
@@ -574,7 +641,8 @@ async def update_article(article_id: str, article_data: dict) -> dict | None:
             else:
                 updated_meta["published_at"] = None
 
-        updated_meta["updated_at"] = datetime.utcnow().isoformat()
+        updated_meta["updated_at"] = datetime.now(UTC).replace(tzinfo=None).isoformat()
+        ArticleListItem.model_validate(updated_meta)
 
         # Read existing markdown file for content
         md_file = POSTS_DIR / f"{article_id}.md"
@@ -590,6 +658,7 @@ async def update_article(article_id: str, article_data: dict) -> dict | None:
         frontmatter_data = {
             "title": updated_meta["title"],
             "slug": updated_meta["slug"],
+            "excerpt": updated_meta.get("excerpt"),
             "category": updated_meta["category"],
             "tags": updated_meta["tags"],
             "status": updated_meta["status"],
@@ -598,15 +667,17 @@ async def update_article(article_id: str, article_data: dict) -> dict | None:
             "updated_at": updated_meta["updated_at"],
         }
 
-        # Write markdown file
-        _frontmatter_dump_file(md_file, content, frontmatter_data)
-
-        # Update index
         index_data[article_id] = updated_meta
-        _save_index_atomic(index_data)
+        _save_article_files(md_file, content, frontmatter_data, index_data)
+        if revision:
+            _revision_path(article_id).unlink(missing_ok=True)
 
         # Build result to return
         result = {**updated_meta, "content": content}
+
+    # 单独切换状态或更新元数据时不要删除其他编辑窗口刚上传的图片。
+    if "content" not in article_data:
+        return result
 
     # Cleanup unused images for this article (outside the lock to avoid blocking)
     try:
@@ -627,24 +698,27 @@ async def update_article(article_id: str, article_data: dict) -> dict | None:
 async def delete_article(article_id: str) -> bool:
     """Delete article and its associated images."""
     async with _index_lock:
-        index_data = _load_index()
+        index_data = _load_index(for_write=True)
 
         if article_id not in index_data:
             return False
 
-        # Delete markdown file
+        # 先让文件退出文章目录的扫描范围，索引更新失败时可立即还原。
         md_file = POSTS_DIR / f"{article_id}.md"
-        if md_file.exists():
-            md_file.unlink()
+        pending = md_file.with_suffix(f".{uuid4()}.bak")
+        md_file.replace(pending)
+        try:
+            del index_data[article_id]
+            _save_index_atomic(index_data)
+        except Exception:
+            pending.replace(md_file)
+            raise
 
-        # Delete article's uploaded images directory
+        # 只有正文和索引都已移除，才处理工作副本及未被其他文章引用的图片。
+        pending.unlink()
+        _revision_path(article_id).unlink(missing_ok=True)
         from app.services.image_cleanup import delete_images_by_article
         delete_images_by_article(article_id)
-
-        # Remove from index
-        del index_data[article_id]
-        _save_index_atomic(index_data)
-
         return True
 
 
@@ -675,6 +749,17 @@ async def import_article_from_markdown(
 
         # Extract metadata
         metadata = post.metadata
+        # 保留原解析器对历史标签格式的兼容，使用 YAML 还原多行摘要和空值。
+        if "excerpt" in metadata or metadata.get("published_at") == "null":
+            try:
+                yaml_meta = frontmatter.loads(content).metadata
+            except Exception:
+                logger.warning("导入文章时无法读取标准 YAML，使用兼容格式")
+            else:
+                if "excerpt" in yaml_meta:
+                    metadata["excerpt"] = yaml_meta["excerpt"]
+                if "published_at" in yaml_meta and yaml_meta["published_at"] is None:
+                    metadata["published_at"] = None
         title = metadata.get("title") or filename or "未命名文章"
         slug = metadata.get("slug", "")
 
@@ -707,7 +792,7 @@ async def import_article_from_markdown(
         # Handle published_at: if missing or empty, use current time
         published_at = metadata.get("published_at")
         if published_at is None or published_at == "":
-            now = datetime.utcnow().isoformat()
+            now = datetime.now(UTC).replace(tzinfo=None).isoformat()
             published_at = now
 
         # Build article data
@@ -760,31 +845,6 @@ async def search_articles(
         index_data = _load_index()
         articles = list(index_data.values())
 
-    # Search in title, excerpt, and tags
-    if query:
-        query_lower = query.lower()
-        filtered = []
-        for article in articles:
-            # Check title
-            title_match = query_lower in article.get("title", "").lower()
-            # Check excerpt
-            excerpt_match = query_lower in article.get("excerpt", "").lower()
-            # Check tags
-            tags_list = article.get("tags", [])
-            tag_match = any(query_lower in tag.lower() for tag in tags_list)
-
-            # Need to load full content for content search
-            content_match = False
-            if not (title_match or excerpt_match or tag_match):
-                # Try to get article content for search
-                article_full = await get_article_by_id(article.get("id"))
-                if article_full:
-                    content_match = query_lower in article_full.get("content", "").lower()
-
-            if title_match or excerpt_match or tag_match or content_match:
-                filtered.append(article)
-        articles = filtered
-
     # Filter by status
     if status:
         articles = [a for a in articles if a.get("status") == status]
@@ -799,6 +859,24 @@ async def search_articles(
             a for a in articles
             if any(tag in a.get("tags", []) for tag in tags)
         ]
+
+    # 仅在元数据未命中时读取候选正文，不重复加载整份索引和访问统计。
+    if query:
+        query_lower = query.lower()
+        filtered = []
+        for article in articles:
+            fields = (article["title"], article.get("excerpt") or "", *article.get("tags", []))
+            if any(query_lower in field.lower() for field in fields):
+                filtered.append(article)
+                continue
+            try:
+                post = _frontmatter_load_file(POSTS_DIR / f"{article['id']}.md")
+            except (OSError, ValueError):
+                logger.warning("搜索跳过无法读取的文章：%s", article["id"])
+                continue
+            if query_lower in post.content.lower():
+                filtered.append(article)
+        articles = filtered
 
     # Sort by updated_at descending
     articles.sort(key=lambda x: x.get("updated_at", ""), reverse=True)

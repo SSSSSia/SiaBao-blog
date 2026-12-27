@@ -27,11 +27,35 @@ jobs:
           cache: npm
           cache-dependency-path: react-ui/package-lock.json
 
-      - name: Build frontend
+      - name: Test frontend
         working-directory: react-ui
         run: |
           npm ci
-          npm run build
+          npm run lint
+          npm run test -- --run
+
+      # 与 Dockerfile.backend 使用相同的 Python 版本和依赖清单。
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: server/requirements.txt
+
+      - name: Test backend
+        working-directory: server
+        # Settings 的必填项，仅在测试步骤使用占位值。
+        env:
+          SECRET_KEY: ci-test-only
+          ADMIN_USERNAME: ci-user
+          ADMIN_PASSWORD: ci-test-only
+        run: |
+          python -m pip install -r requirements.txt
+          python -m pytest -q
+
+      - name: Build frontend
+        working-directory: react-ui
+        run: npm run build
 
       - name: Verify dist produced
         run: |

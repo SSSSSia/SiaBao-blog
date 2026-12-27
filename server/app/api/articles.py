@@ -9,9 +9,12 @@ from fastapi.responses import Response
 from app.api.deps import get_admin_user, get_current_user_optional
 from app.core import R, not_found_response
 from app.core.config import get_settings
-from app.schemas.article import ArticleCreate, ArticleUpdate
+from app.schemas.article import ArticleCreate, ArticleRevision, ArticleUpdate
 from app.services.article_service import (
     create_article,
+    discard_article_revision,
+    get_article_revision,
+    save_article_revision,
     delete_article,
     export_article_markdown,
     get_all_categories,
@@ -201,6 +204,37 @@ async def get_article(
     return R.ok(data=article)
 
 
+@router.get("/{article_id}/revision")
+async def read_working_copy(
+    article_id: str, response: Response, _admin: Annotated[dict, Depends(get_admin_user)]
+) -> R:
+    response.headers["Cache-Control"] = "private, no-store"
+    try:
+        revision = await get_article_revision(article_id)
+    except KeyError:
+        return not_found_response(message="文章不存在")
+    return R.ok(data=revision)
+
+
+@router.put("/{article_id}/revision")
+async def write_working_copy(
+    article_id: str, revision: ArticleRevision, _admin: Annotated[dict, Depends(get_admin_user)]
+) -> R:
+    saved = await save_article_revision(article_id, revision)
+    if not saved:
+        return not_found_response(message="文章不存在")
+    return R.ok(data=saved)
+
+
+@router.delete("/{article_id}/revision")
+async def discard_working_copy(
+    article_id: str, revision_id: str, _admin: Annotated[dict, Depends(get_admin_user)]
+) -> R:
+    if not await discard_article_revision(article_id, revision_id):
+        return not_found_response(message="文章不存在")
+    return R.ok(message="已放弃修订稿")
+
+
 @router.put("/{article_id}")
 async def update_existing_article(
     article_id: str,
@@ -208,6 +242,10 @@ async def update_existing_article(
     _admin: Annotated[dict, Depends(get_admin_user)],
 ) -> R:
     """Update existing article (admin only)."""
+    # 允许省略未更新字段，但不能用 null 覆盖正文或必填元数据。
+    required = {"title", "content", "status", "category", "tags"}
+    if any(getattr(article_data, field) is None for field in required & article_data.model_fields_set):
+        raise HTTPException(status_code=422, detail="文章必填字段不能为 null")
     article = await update_article(article_id, article_data)
     if not article:
         return not_found_response(message="Article not found")
@@ -267,7 +305,7 @@ async def import_article(
 
     try:
         content_str = content.decode("utf-8")
-    except UnicodeDecodeError as e:
+    except UnicodeDecodeError:
         return R.fail(message="Invalid file encoding", data={"detail": "Please use UTF-8."})
 
     result = await import_article_from_markdown(content_str, file.filename)
@@ -318,6 +356,7 @@ async def unlike_article_endpoint(article_id: str) -> R:
 async def generate_ai_summary_endpoint(
     article_id: str,
     _admin: Annotated[dict, Depends(get_admin_user)],
+    revision_id: str | None = None,
 ) -> R:
     """Generate AI summary for an article (admin only)."""
     # Get article first
@@ -325,10 +364,14 @@ async def generate_ai_summary_endpoint(
     if not article:
         return not_found_response(message="Article not found")
 
-    try:
-        # Convert ArticleResponse to dict
-        article_dict = article.model_dump()
+    article_dict = article.model_dump()
+    if revision_id:
+        revision = await get_article_revision(article_id)
+        if not revision or revision["revision_id"] != revision_id:
+            raise HTTPException(status_code=409, detail="修订稿已变化，请重新打开文章")
+        article_dict = revision
 
+    try:
         # Generate summary using AI service
         summary = await generate_summary(
             title=article_dict.get("title", ""),
