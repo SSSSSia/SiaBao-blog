@@ -115,7 +115,7 @@
 **1. 克隆项目**
 
 ```bash
-git clone https://github.com/SSSSSia/SiaBao-blog.git
+git clone https://github.com/SSSSSia/SiaBao-blog.git my-blog
 cd my-blog
 ```
 
@@ -135,11 +135,16 @@ pip install -r requirements.txt
 cp .env.example .env
 # 编辑 .env 文件
 
+# 仅限首次克隆，data/posts 中只有 example-post.md 且没有 data/index.json
+python -m app.services.article_index --data-dir ./data --apply
+
 # 启动服务
 python start.py
 ```
 
 后端运行在 http://localhost:9090
+
+仓库自带示例文章，实际索引由本地生成。如果已接入自己的内容仓库，请跳过示例初始化。遇到索引异常时，先按[校验与恢复说明](./DEVELOPMENT_PLAN.md#v11-运维与兼容性)只读检查并备份数据。
 
 **3. 启动前端**
 
@@ -160,6 +165,9 @@ npm run dev
 ```bash
 # 配置环境变量
 cp server/.env.example server/.env
+
+# 仅限首次克隆且只有示例文章、没有索引时执行一次
+docker compose run --rm --build --no-deps backend python -m app.services.article_index --data-dir /app/data --apply
 
 # 启动所有服务
 docker compose up -d --build
