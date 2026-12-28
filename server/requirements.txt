@@ -8,6 +8,7 @@ passlib[bcrypt]>=1.7.4
 python-multipart>=0.0.17
 python-dotenv>=1.0.0
 python-frontmatter>=1.0.0
+markdown-it-py>=4.0,<5
 
 # HTTP client (used by Explore GitHub trending agent in production)
 httpx>=0.28.0

@@ -10,6 +10,7 @@ import asyncio
 import json
 import logging
 import shutil
+from collections import OrderedDict
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -20,6 +21,7 @@ import frontmatter
 
 from app.core.config import get_settings
 from app.schemas.article import ArticleListItem
+from app.services.article_search import SearchMatch, match_markdown, match_metadata
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
@@ -820,6 +822,26 @@ async def import_article_from_markdown(
         return {"error": f"导入失败: {str(e)}"}
 
 
+_search_cache: OrderedDict[tuple, SearchMatch | None] = OrderedDict()
+
+
+def _match_body(path: Path, updated_at: str | None, needle: str) -> SearchMatch | None:
+    """只缓存短查询和短标题的命中片段，不保留正文或 Markdown 语法树。"""
+    if len(needle) > 256:
+        return match_markdown(_frontmatter_load_file(path).content, needle)
+    stat = path.stat()
+    key = (path, updated_at, stat.st_mtime_ns, stat.st_size, stat.st_ino, needle)
+    if key in _search_cache:
+        _search_cache.move_to_end(key)
+        return _search_cache[key]
+    match = match_markdown(_frontmatter_load_file(path).content, needle)
+    if not match or len(match.heading or "") <= 512:
+        _search_cache[key] = match
+        if len(_search_cache) > 512:
+            _search_cache.popitem(last=False)
+    return match
+
+
 async def search_articles(
     query: str,
     status: Literal["draft", "published"] | None = None,
@@ -853,6 +875,11 @@ async def search_articles(
     if category:
         articles = [a for a in articles if a.get("category") == category]
 
+    # 旧文章的标签可能是 null；统一成空列表，避免筛选或序列化失败。
+    for article in articles:
+        if article.get("tags") is None:
+            article["tags"] = []
+
     # Filter by tags (any match)
     if tags:
         articles = [
@@ -861,21 +888,25 @@ async def search_articles(
         ]
 
     # 仅在元数据未命中时读取候选正文，不重复加载整份索引和访问统计。
-    if query:
-        query_lower = query.lower()
+    needle = " ".join(query.lower().split())
+    if needle:
         filtered = []
         for article in articles:
-            fields = (article["title"], article.get("excerpt") or "", *article.get("tags", []))
-            if any(query_lower in field.lower() for field in fields):
-                filtered.append(article)
-                continue
-            try:
-                post = _frontmatter_load_file(POSTS_DIR / f"{article['id']}.md")
-            except (OSError, ValueError):
-                logger.warning("搜索跳过无法读取的文章：%s", article["id"])
-                continue
-            if query_lower in post.content.lower():
-                filtered.append(article)
+            match = match_metadata(article, needle)
+            if not match:
+                path = POSTS_DIR / f"{article['id']}.md"
+                try:
+                    match = _match_body(path, article.get("updated_at"), needle)
+                except (OSError, ValueError):
+                    logger.warning("搜索跳过无法读取的文章：%s", article["id"])
+                    continue
+            if match:
+                filtered.append({
+                    **article,
+                    "match_excerpt": match.excerpt,
+                    "match_heading": match.heading,
+                    "match_heading_index": match.heading_index,
+                })
         articles = filtered
 
     # Sort by updated_at descending

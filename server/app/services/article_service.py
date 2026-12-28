@@ -13,6 +13,7 @@ from app.schemas.article import (
     ArticleListItem,
     ArticleResponse,
     ArticleRevision,
+    ArticleSearchItem,
     ArticleUpdate,
 )
 from app.services.file_repository import (
@@ -167,7 +168,7 @@ async def search_articles(
     tags: list[str] | None = None,
     page: int = 1,
     page_size: int = 10,
-) -> tuple[list[ArticleListItem], int]:
+) -> tuple[list[ArticleSearchItem], int]:
     """Search articles by query string."""
     articles, total = await search_articles_from_repo(
         query=query,
@@ -177,7 +178,7 @@ async def search_articles(
         page=page,
         page_size=page_size,
     )
-    return [ArticleListItem(**a) for a in articles], total
+    return [ArticleSearchItem(**a) for a in articles], total
 
 
 async def get_all_categories() -> list[str]:

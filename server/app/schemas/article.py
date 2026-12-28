@@ -79,6 +79,14 @@ class ArticleListItem(BaseModel):
     stats: ArticleStats = Field(default_factory=ArticleStats)
 
 
+class ArticleSearchItem(ArticleListItem):
+    """搜索专用的纯文本片段，章节序号从 0 开始，包含所有级别与同名标题。"""
+
+    match_excerpt: str = ""
+    match_heading: str | None = None
+    match_heading_index: int | None = None
+
+
 class ArticleResponse(ArticleBase):
     """Article response schema (full content)."""
 
