@@ -3,33 +3,11 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.jsx'
 
-// 部署后旧 JS chunk 被删除，浏览器缓存的主 JS 引用不存在的 chunk 时自动刷新
-const CHUNK_RETRY_KEY = 'chunk-reload-retried'
-const CHUNK_PATTERN = /Failed to fetch dynamically imported module/
+import { reloadFailedChunk } from './utils/retryLazy'
 
-function canReload() {
-  const lastRetry = sessionStorage.getItem(CHUNK_RETRY_KEY)
-  if (!lastRetry) return true
-  return Date.now() - parseInt(lastRetry, 10) > 10000
-}
+window.addEventListener('error', event => reloadFailedChunk(event.message))
+window.addEventListener('unhandledrejection', event => reloadFailedChunk(event.reason?.message))
 
-window.addEventListener('error', (event) => {
-  if (CHUNK_PATTERN.test(event.message) && canReload()) {
-    sessionStorage.setItem(CHUNK_RETRY_KEY, Date.now().toString())
-    window.location.reload()
-  }
-})
-window.addEventListener('unhandledrejection', (event) => {
-  if (CHUNK_PATTERN.test(event.reason?.message) && canReload()) {
-    sessionStorage.setItem(CHUNK_RETRY_KEY, Date.now().toString())
-    window.location.reload()
-  }
-})
-
-// 页面加载成功后清除重试标记，确保后续出错时仍可自动恢复
-window.addEventListener('load', () => {
-  sessionStorage.removeItem(CHUNK_RETRY_KEY)
-})
 // Vite 预加载错误处理
 window.addEventListener('vite:preloadError', (event) => {
   if (/Unable to preload CSS for/.test(event.payload?.message)) {

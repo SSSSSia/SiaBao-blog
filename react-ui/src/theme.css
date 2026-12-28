@@ -1,0 +1,71 @@
+:root {
+  --focus-ring: #78569b;
+  --color-gray-700: #454545;
+  --color-gray-500: #888;
+}
+
+/* 公共阅读界面的灰阶反转。后台编辑器保留原配色。 */
+:root[data-theme='dark']:not([data-admin]) {
+  color-scheme: dark;
+  --color-white: #161619;
+  --color-black: #f4f3f7;
+  --color-gray-900: #e7e6ea;
+  --color-gray-800: #d9d7df;
+  --color-gray-700: #c9c7d0;
+  --color-gray-600: #bdbbc6;
+  --color-gray-500: #a9a6b4;
+  --color-gray-400: #9d9aa8;
+  --color-gray-200: #484650;
+  --color-accent: #c7a6ee;
+  --color-flame: #fe9a73;
+  --color-success: #a5cd97;
+  --color-error: #ff9f9f;
+  --bg-secondary: #202025;
+  --bg-tertiary: #32313a;
+  --focus-ring: #debcff;
+  --border-color: #45444a;
+  --warn-text: #ffdc93;
+  --warn-bg: #3b3323;
+  --warn-border: #685531;
+  --skeleton-base: #232327;
+  --skeleton-shine: #39383f;
+}
+
+:root[data-theme='dark']:not([data-admin]) .article-content code:not(pre code) {
+  background: #2c2931;
+  color: #ffaed2;
+}
+:root[data-theme='dark']:not([data-admin]) .article-content .mermaid-error {
+  background: #40242a;
+  border-color: #7e474e;
+  color: var(--color-error);
+}
+.article-content .katex { color: inherit; }
+.article-content .katex-display { overflow: auto hidden; padding-block: .25em; }
+.article-content .katex svg { fill: currentColor; }
+
+/* 语法色仅作用于文章正文，保留代码原有的间距及滚动行为。 */
+[data-theme='dark'] .article-content .hljs { color: #e0dfee; background: transparent; }
+[data-theme='dark'] .article-content .hljs :is(.hljs-keyword, .hljs-doctag, .hljs-type, .hljs-template-tag, .hljs-template-variable, .hljs-variable.language_) { color: #fda5a3; }
+[data-theme='dark'] .article-content .hljs :is(.hljs-title, .hljs-section) { color: #d6b4fc; }
+[data-theme='dark'] .article-content .hljs :is(.hljs-attr, .hljs-attribute, .hljs-literal, .hljs-number, .hljs-meta, .hljs-operator, .hljs-variable, .hljs-selector-attr, .hljs-selector-class, .hljs-selector-id) { color: #8ccafe; }
+[data-theme='dark'] .article-content .hljs :is(.hljs-string, .hljs-regexp, .hljs-link) { color: #b5dcff; }
+[data-theme='dark'] .article-content .hljs :is(.hljs-symbol, .hljs-built_in, .hljs-bullet) { color: #f9be85; }
+[data-theme='dark'] .article-content .hljs :is(.hljs-comment, .hljs-code, .hljs-formula) { color: #a9a7b3; }
+[data-theme='dark'] .article-content .hljs :is(.hljs-name, .hljs-quote, .hljs-selector-tag, .hljs-selector-pseudo) { color: #93dfb8; }
+[data-theme='dark'] .article-content .hljs :is(.hljs-subst, .hljs-strong, .hljs-emphasis) { color: #e2e2ef; }
+[data-theme='dark'] .article-content .hljs .hljs-deletion { color: #ffc4c0; background: #482533; }
+[data-theme='dark'] .article-content .hljs .hljs-addition { color: #bef3c4; background: #1e422c; }
+
+:where(button, a, summary, [role="button"], select, input, textarea):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

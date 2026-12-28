@@ -2,6 +2,17 @@ import { describe, it, expect } from 'vitest';
 import { renderMarkdown } from './markdown';
 
 describe('renderMarkdown — 标题中的行内语法', () => {
+  it('同名标题、带后缀标题和搜索编号各有独立且可重复生成的锚点', () => {
+    const markdown = '## 中文\n\n## 中文\n\n## 中文-1\n\n#### section-1\n\n###### 中文';
+    for (let i = 0; i < 2; i++) {
+      const doc = new DOMParser().parseFromString(renderMarkdown(markdown).__html, 'text/html');
+      const ids = [...doc.querySelectorAll('h2, h4, h6')].map(node => node.id);
+      expect(ids.slice(0, 2)).toEqual(['中文', '中文-1']);
+      expect(new Set(ids).size).toBe(5);
+      expect(ids).not.toContain('section-1');
+    }
+  });
+
   it('标题里的行内代码应渲染为 <code>', () => {
     const html = renderMarkdown('# 标题 `代码` 测试').__html;
     expect(html).toContain('<h1');

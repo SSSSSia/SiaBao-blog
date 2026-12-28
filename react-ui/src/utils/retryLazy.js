@@ -1,55 +1,36 @@
 import { lazy } from 'react'
 
-const CHUNK_LOAD_PATTERN = /Failed to fetch dynamically imported module/
 const CHUNK_RETRY_KEY = 'chunk-reload-retried'
+const CHUNK_LOAD_PATTERN = /Failed to fetch dynamically imported module/
 
-/**
- * 检查是否可以安全刷新页面（防止无限刷新循环）。
- * 使用时间戳而非布尔值：仅在 10 秒内重复失败时跳过刷新。
- */
-function canReload() {
-  const lastRetry = sessionStorage.getItem(CHUNK_RETRY_KEY)
-  if (!lastRetry) return true
-  return Date.now() - parseInt(lastRetry, 10) > 10000
+// 只有能跨刷新保存标记时才允许自动刷新，避免隐私模式陷入死循环。
+export function reloadFailedChunk(message) {
+  if (!CHUNK_LOAD_PATTERN.test(message)) return false
+  try {
+    const last = Number(sessionStorage.getItem(CHUNK_RETRY_KEY))
+    if (last && Date.now() - last < 10000) return false
+    sessionStorage.setItem(CHUNK_RETRY_KEY, String(Date.now()))
+  } catch {
+    return false
+  }
+  window.location.reload()
+  return true
 }
 
-function markReload() {
-  sessionStorage.setItem(CHUNK_RETRY_KEY, Date.now().toString())
-}
-
-/**
- * 包装 React.lazy()，在动态导入失败时自动重试，
- * 如果重试仍然失败则刷新页面获取最新版本。
- */
 export function retryLazy(importFn) {
-  return lazy(() => {
-    return new Promise((resolve, reject) => {
-      importFn()
-        .then((module) => {
-          sessionStorage.removeItem(CHUNK_RETRY_KEY)
-          resolve(module)
-        })
-        .catch((error) => {
-          if (!CHUNK_LOAD_PATTERN.test(error?.message)) {
-            reject(error)
-            return
-          }
-          // 部署后旧 chunk 被删除或网络瞬断，延迟重试
-          setTimeout(() => {
-            importFn()
-              .then((module) => {
-                sessionStorage.removeItem(CHUNK_RETRY_KEY)
-                resolve(module)
-              })
-              .catch((retryError) => {
-                if (canReload()) {
-                  markReload()
-                  window.location.reload()
-                }
-                reject(retryError)
-              })
-          }, 500)
-        })
-    })
+  return lazy(async () => {
+    try {
+      return await importFn()
+    } catch (error) {
+      if (!CHUNK_LOAD_PATTERN.test(error?.message)) throw error
+      // 旧资源失效或网络瞬断时先重试，再由统一的刷新保护处理。
+      await new Promise(resolve => setTimeout(resolve, 500))
+      try {
+        return await importFn()
+      } catch (retryError) {
+        reloadFailedChunk(retryError?.message)
+        throw retryError
+      }
+    }
   })
 }

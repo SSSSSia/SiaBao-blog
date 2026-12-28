@@ -120,19 +120,23 @@ function generateHeadingId(text) {
     .replace(/\s+/g, '-')
     .replace(/[^\w\-\u4e00-\u9fa5]/g, '');
 
-  const safeBaseId = baseId || 'section';
-  const count = headingIds.get(safeBaseId) || 0;
-  headingIds.set(safeBaseId, count + 1);
-
-  return count === 0 ? safeBaseId : `${safeBaseId}-${count}`;
+  // #section-N 专供搜索结果按原文章节序号定位。标题中的数字后缀也可能与去重结果相同。
+  const base = baseId || 'heading';
+  const slug = /^section(?:-\d+)?$/.test(base) ? `heading-${base}` : base;
+  let count = headingIds.get(slug) || 0;
+  let id = count ? `${slug}-${count}` : slug;
+  while (headingIds.has(id)) id = `${slug}-${++count}`;
+  headingIds.set(id, 1);
+  headingIds.set(slug, count + 1);
+  return id;
 }
 
 // 配置 marked renderer
 const renderer = new marked.Renderer();
 
 // 自定义标题渲染，添加 id
-renderer.heading = function({ text, depth, raw, tokens }) {
-  const id = generateHeadingId(raw);
+renderer.heading = function({ text, depth, tokens }) {
+  const id = generateHeadingId(text);
   // marked v17 起，heading token 的 text 是未解析的原始拼接文本，
   // 行内语法（行内代码、粗体、链接等）需通过 tokens 走 parseInline 才能渲染
   const content = tokens && this.parser ? this.parser.parseInline(tokens) : text;

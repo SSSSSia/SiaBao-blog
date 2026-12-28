@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import dayjs from 'dayjs'
 import {
   ArrowLeft,
@@ -8,8 +8,7 @@ import {
   Eye,
   Heart,
   MessageCircle,
-  List,
-  X,
+  RefreshCw,
 } from 'lucide-react'
 import Header from '../../components/layout/Header'
 import Footer from '../../components/layout/Footer'
@@ -18,12 +17,19 @@ import Comment from '../../components/common/Comment'
 import ArticleCard from '../../components/article/ArticleCard'
 import { ArticleDetailSkeleton } from '../../components/ui/Skeleton'
 import MermaidLightbox from '../../components/ui/MermaidLightbox'
-import { renderMarkdown, estimateReadingTime } from '../../utils/markdown'
+import { readSettings } from '../../utils/readingLibrary'
+import { useTheme } from '../../hooks/useTheme'
 import { mockComments } from '../../constants/mockData'
 import { articleRepository } from '../../repositories/articleRepository'
 import { ResponseCode } from '../../utils/request'
 import { isArticleLiked, addLike, removeLike } from '../../utils/likeStorage'
+import { prepareArticle } from './articleContent'
+import useReadingProgress from './useReadingProgress'
+import ArticleOutline from './ArticleOutline'
+import ReadingBody from './ReadingBody'
+import { LibraryActions, ReadingControls, ReadingResume } from './ReadingControls'
 import './ArticleDetail.css'
+import './Reading.css'
 
 // 评论功能开关 - 设置为 false 隐藏评论功能
 const COMMENT_FEATURE_ENABLED = false
@@ -112,10 +118,19 @@ export default function ArticleDetail() {
 
 function ArticlePage({ id }) {
   const [, startTransition] = useTransition()
+  const { theme } = useTheme()
+  const navigate = useNavigate()
+  const goBack = () => window.history.state?.idx > 0 ? navigate(-1) : navigate('/articles')
 
   const [article, setArticle] = useState(null)
-  const [headings, setHeadings] = useState([])
-  const [activeHeading, setActiveHeading] = useState('')
+  const [focused, setFocused] = useState(false)
+  const [settings, setSettings] = useState(() => {
+    const { fontSize, width } = readSettings()
+    return {
+      fontSize: Number.isInteger(fontSize) && fontSize >= 14 && fontSize <= 24 ? fontSize : 17,
+      width: ['narrow', 'wide'].includes(width) ? width : 'normal',
+    }
+  })
   const [isLiked, setIsLiked] = useState(false)
   const [likeCount, setLikeCount] = useState(0)
   const [viewCount, setViewCount] = useState(0)
@@ -124,11 +139,13 @@ function ArticlePage({ id }) {
   const [retryCount, setRetryCount] = useState(0)
   const [comments, setComments] = useState([])
   const [relatedArticles, setRelatedArticles] = useState([])
-  const [isMobileTocOpen, setIsMobileTocOpen] = useState(false)
   const [lightboxState, setLightboxState] = useState({ isOpen: false, svgHtml: '' })
 
   const contentRef = useRef(null)
-  const renderedContent = useMemo(() => renderMarkdown(article?.content || ''), [article?.content])
+  const prepared = useMemo(() => prepareArticle(article), [article])
+  const { headings, titleId } = prepared
+  const { activeHeading, progress, resume, continueReading, dismissResume } =
+    useReadingProgress(id, contentRef, prepared)
 
   useEffect(() => {
     let cancelled = false
@@ -148,8 +165,8 @@ function ArticlePage({ id }) {
         // 从 localStorage 读取点赞状态
         setIsLiked(isArticleLiked(currentArticle.id))
 
-        // 异步执行非关键操作
-        startTransition(async () => {
+        // 不把网络等待放进 Transition，否则慢统计请求会连带阻塞目录和路由跳转。
+        const loadSupplementary = async () => {
           // 增加浏览量（非关键）
           try {
             const views = await articleRepository.incrementViews(currentArticle.id)
@@ -167,7 +184,7 @@ function ArticlePage({ id }) {
               status: 'published',
             })
 
-            if (!cancelled && listResponse.data) {
+            if (!cancelled && listResponse.data?.length) {
               const currentTags = (currentArticle.tags || []).map(getTagName)
               const currentCategory = getCategorySlug(currentArticle)
 
@@ -208,12 +225,13 @@ function ArticlePage({ id }) {
                 related = [...related, ...toAdd]
               }
 
-              setRelatedArticles(related)
+              if (related.length) startTransition(() => setRelatedArticles(related))
             }
           } catch (error) {
             console.error('加载相关文章失败:', error)
           }
-        })
+        }
+        loadSupplementary()
 
         if (COMMENT_FEATURE_ENABLED) {
           const articleComments = mockComments.filter(
@@ -231,44 +249,6 @@ function ArticlePage({ id }) {
     loadArticle()
     return () => { cancelled = true }
   }, [id, retryCount])
-
-  useEffect(() => {
-    if (!article || loading || error) return
-
-    // 延迟执行，确保 DOM 完全渲染
-    const timer = setTimeout(() => {
-      const contentRoot = contentRef.current
-      if (!contentRoot) return
-
-      const titleElements = Array.from(contentRoot.querySelectorAll('h1, h2, h3'))
-      if (!titleElements.length) {
-        setHeadings([])
-        return
-      }
-
-      const normalizedHeadings = titleElements.map((element) => {
-        const text = (element.textContent || '').trim()
-        const level = Number(element.tagName.slice(1)) || 2
-        const id = element.id || element.getAttribute('data-heading-id')
-        return { id, text, level }
-      }).filter(h => h.id)
-
-      setHeadings(normalizedHeadings)
-    }, 300)
-
-    return () => clearTimeout(timer)
-  }, [article, loading, error, renderedContent])
-
-  // 只移除渲染后与页头重复的首个一级标题，保留 Markdown 源文和后续同名章节。
-  useEffect(() => {
-    const root = contentRef.current
-    if (!root || !renderedContent.__html) return
-    root.innerHTML = renderedContent.__html
-    const first = root.firstElementChild
-    if (first?.tagName === 'H1' && first.textContent.trim() === article?.title?.trim()) {
-      first.remove()
-    }
-  }, [renderedContent, article?.title])
 
   // 渲染 Mermaid 图表
   useEffect(() => {
@@ -289,7 +269,7 @@ function ArticlePage({ id }) {
 
         mermaid.initialize({
           startOnLoad: false,
-          theme: 'default',
+          theme: theme === 'dark' ? 'dark' : 'default',
           securityLevel: 'loose',
           flowchart: {
             nodeSpacing: 30,
@@ -297,16 +277,15 @@ function ArticlePage({ id }) {
           },
         });
 
-        const elements = contentRoot.querySelectorAll('.mermaid-src');
-        for (let i = 0; i < elements.length; i++) {
+        for (let i = 0; i < mermaidElements.length; i++) {
           if (cancelled) return;
 
-          const el = elements[i];
+          const el = mermaidElements[i];
           const encodedSource = el.getAttribute('data-mermaid-source');
           if (!encodedSource) continue;
 
           const source = decodeURIComponent(escape(atob(encodedSource)));
-          const id = `mermaid-diagram-${article.id}-${i}`;
+          const id = `mermaid-diagram-${article.id}-${i}-${theme}`;
 
           try {
             const { svg } = await mermaid.render(id, source);
@@ -320,7 +299,8 @@ function ArticlePage({ id }) {
               scrollArea.className = 'mermaid-scroll-area';
               scrollArea.innerHTML = svg;
               container.appendChild(scrollArea);
-              el.replaceWith(container);
+              // 保留源码容器，切换主题只替换图表，避免重新挂载正文和锚点。
+              el.replaceChildren(container);
               fitMermaidSvgToContent(scrollArea.querySelector('svg'));
 
               // 全屏查看按钮（固定在容器右上角，不随内容滚动）
@@ -344,7 +324,7 @@ function ArticlePage({ id }) {
               const errorDiv = document.createElement('div');
               errorDiv.className = 'mermaid-error';
               errorDiv.innerHTML = `<p>图表渲染失败</p><pre><code>${source.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</code></pre>`;
-              el.replaceWith(errorDiv);
+              el.replaceChildren(errorDiv);
             }
           }
         }
@@ -356,50 +336,8 @@ function ArticlePage({ id }) {
     renderDiagrams();
 
     return () => { cancelled = true };
-  }, [article, renderedContent]);
+  }, [article, theme]);
 
-  useEffect(() => {
-    const handleScroll = () => {
-      const headingElements = headings
-        .map((heading) => document.getElementById(heading.id))
-        .filter(Boolean)
-
-      for (let i = headingElements.length - 1; i >= 0; i -= 1) {
-        const element = headingElements[i]
-        if (element && element.offsetTop <= window.scrollY + 100) {
-          setActiveHeading(element.id)
-          break
-        }
-      }
-    }
-
-    window.addEventListener('scroll', handleScroll)
-    return () => window.removeEventListener('scroll', handleScroll)
-  }, [headings])
-
-  const handleHeadingClick = (event, headingId) => {
-    event.preventDefault()
-    event.stopPropagation()
-
-    let element = document.getElementById(headingId)
-    if (!element) {
-      element = document.querySelector(`[data-heading-id="${headingId}"]`)
-    }
-    if (!element) return
-
-    const headerOffset = 80
-    const elementPosition = element.getBoundingClientRect().top + window.scrollY
-    const offsetPosition = elementPosition - headerOffset
-
-    window.scrollTo({
-      top: offsetPosition,
-      behavior: 'smooth'
-    })
-
-    setTimeout(() => {
-      setActiveHeading(headingId)
-    }, 500)
-  }
 
   const closeLightbox = useCallback(() => {
     setLightboxState({ isOpen: false, svgHtml: '' })
@@ -549,41 +487,42 @@ function ArticlePage({ id }) {
     )
   }
 
-  const readingTime = estimateReadingTime(article.content || '')
+  const readingTime = prepared.readingTime
   const shareUrl = window.location.href
   const publishedDate = getPublishedDate(article)
+  const updated = dayjs(article.updated_at || article.updatedAt || null)
 
   // Display published date for published articles, show "未发布" for drafts
   // Do NOT fallback to updated_at/created_at as that shows wrong time to users
   const displayDate = publishedDate
 
   return (
-    <div className='page article-detail-page'>
+    <div
+      className={`page article-detail-page reading-${settings.width}${focused ? ' is-focused' : ''}`}
+      style={{ '--reading-size': `${settings.fontSize}px` }}
+    >
       <Header />
+      <div className='reading-progress' role='progressbar' aria-label='阅读进度' aria-valuenow={progress}>
+        <span style={{ transform: `scaleX(${progress / 100})` }} />
+      </div>
 
       <main className='main article-detail-main'>
-        <div className='container article-detail-grid fade-in'>
+        <div className={`container article-detail-grid${headings.length ? '' : ' no-outline'}`}>
           <div className='article-detail-content'>
             <article className='article-detail'>
-              <button className='back-button' onClick={() => window.history.back()}>
-                <ArrowLeft size={20} />
-                返回
-              </button>
-
-              {headings.length > 0 && (
-                <button
-                  className='mobile-toc-toggle'
-                  onClick={() => setIsMobileTocOpen((prev) => !prev)}
-                  aria-label='切换目录'
-                  aria-expanded={isMobileTocOpen}
-                >
-                  <List size={20} />
-                  目录
+              <div className='reading-topline'>
+                <button className='back-button' onClick={goBack}>
+                  <ArrowLeft size={18} />
+                  返回
                 </button>
-              )}
+                <ReadingControls
+                  settings={settings} setSettings={setSettings}
+                  focused={focused} setFocused={setFocused} onClear={dismissResume}
+                />
+              </div>
 
               <header className='article-header'>
-                <h1 className='article-title'>{article.title}</h1>
+                <h1 id={titleId || undefined} tabIndex={-1} className='article-title'>{article.title}</h1>
 
                 <div className='article-meta'>
                   {getCategoryName(article) && (
@@ -594,6 +533,11 @@ function ArticlePage({ id }) {
                     <Calendar size={14} />
                     {displayDate ? dayjs(displayDate).format('YYYY年MM月DD日') : '未发布'}
                   </span>
+                  {updated.isValid() && (
+                    <span className='meta-item'>
+                      <RefreshCw size={14} />更新于 {updated.format('YYYY年MM月DD日')}
+                    </span>
+                  )}
 
                   <span className='meta-item'>
                     <Clock size={14} />
@@ -624,6 +568,7 @@ function ArticlePage({ id }) {
                     </span>
                   </button>
 
+                  <LibraryActions id={id} />
                   <Share title={article.title} url={shareUrl} />
                 </div>
 
@@ -638,10 +583,8 @@ function ArticlePage({ id }) {
                 )}
               </header>
 
-              <div
-                ref={contentRef}
-                className='article-content prose'
-              />
+              <ReadingResume position={resume} onContinue={continueReading} onDismiss={dismissResume} />
+              <ReadingBody contentRef={contentRef} />
 
               <footer className='article-footer'>
                 <div className='article-footer-nav'>
@@ -680,46 +623,8 @@ function ArticlePage({ id }) {
             )}
           </div>
 
-          {headings.length > 0 && (
-            <>
-              <div
-                className={`mobile-toc-overlay ${isMobileTocOpen ? 'mobile-toc-overlay-open' : ''}`}
-                onClick={() => setIsMobileTocOpen(false)}
-                aria-hidden='true'
-              />
-              <aside className={`article-toc-wrapper ${isMobileTocOpen ? 'article-toc-wrapper-mobile-open' : ''}`}>
-                <button
-                  className='mobile-toc-close'
-                  onClick={() => setIsMobileTocOpen(false)}
-                  aria-label='关闭目录'
-                >
-                  <X size={20} />
-                </button>
-                <div className='article-toc'>
-                  <h3 className='toc-title'>目录</h3>
-                  <ul className='toc-list'>
-                    {headings.map((heading) => (
-                      <li
-                        key={heading.id}
-                        className={`toc-item toc-level-${heading.level} ${
-                          activeHeading === heading.id ? 'toc-active' : ''
-                        }`}
-                      >
-                        <a
-                          href={`#${heading.id}`}
-                          onClick={(event) => {
-                            handleHeadingClick(event, heading.id)
-                            setIsMobileTocOpen(false)
-                          }}
-                        >
-                          {heading.text}
-                        </a>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </aside>
-            </>
+          {headings.length > 0 && !focused && (
+            <ArticleOutline headings={headings} current={activeHeading} progress={progress} />
           )}
         </div>
       </main>

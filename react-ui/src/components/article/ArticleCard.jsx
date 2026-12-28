@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { Calendar, Eye, Heart, Clock } from 'lucide-react'
 import dayjs from 'dayjs'
+import SearchHighlight from './SearchHighlight'
 import './ArticleCard.css'
 
 function resolveArticleRouteId(article) {
@@ -30,7 +31,7 @@ function resolveArticleRouteId(article) {
   return ''
 }
 
-export default function ArticleCard({ article, featured = false }) {
+export default function ArticleCard({ article, featured = false, query, to, onClick }) {
   const {
     id,
     title,
@@ -44,6 +45,7 @@ export default function ArticleCard({ article, featured = false }) {
 
   const routeId = resolveArticleRouteId(article)
   const articleUrl = routeId ? `/articles/${encodeURIComponent(routeId)}` : '/articles'
+  const summary = query && article.match_excerpt ? article.match_excerpt : excerpt
 
   const categoryName = typeof category === 'string' ? category : category?.name
 
@@ -69,10 +71,16 @@ export default function ArticleCard({ article, featured = false }) {
     <article
       className={`article-card ${featured ? 'article-card-featured' : ''}`}
     >
-      <Link to={articleUrl} className='article-card-link'>
-        <h2 className='article-card-title'>{title}</h2>
-
-        {excerpt && <p className='article-card-excerpt'>{excerpt}</p>}
+      <Link to={to || articleUrl} onClick={onClick} className='article-card-link'>
+        <h2 className='article-card-title'><SearchHighlight text={title} query={query} /></h2>
+        {query && article.match_heading && (
+          <span className='article-match-heading'>
+            <SearchHighlight text={article.match_heading} query={query} />
+          </span>
+        )}
+        {summary && (
+          <p className='article-card-excerpt'><SearchHighlight text={summary} query={query} /></p>
+        )}
 
         <div className='article-card-meta'>
           {categoryName && (
@@ -82,7 +90,7 @@ export default function ArticleCard({ article, featured = false }) {
           <div className='article-card-stats'>
             <span className='meta-item'>
               <Calendar size={14} />
-              {dayjs(publishedDate).format('YYYY-MM-DD')}
+              {publishedDate ? dayjs(publishedDate).format('YYYY-MM-DD') : '日期未知'}
             </span>
 
             {readingTime && (
@@ -112,7 +120,7 @@ export default function ArticleCard({ article, featured = false }) {
           <div className='article-card-tags'>
             {normalizedTags.map((tag) => (
               <span key={tag.id} className='tag'>
-                #{tag.name}
+                #<SearchHighlight text={tag.name} query={query} />
               </span>
             ))}
           </div>

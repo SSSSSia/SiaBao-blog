@@ -415,17 +415,14 @@
   background-color: rgba(0, 0, 0, 0.04);
 }
 
-/* 暗色模式支持 */
-@media (prefers-color-scheme: dark) {
-  .article-content th {
-    background-color: rgba(255, 255, 255, 0.05);
-  }
-  .article-content tr:nth-child(even) {
-    background-color: rgba(255, 255, 255, 0.02);
-  }
-  .article-content tr:hover {
-    background-color: rgba(255, 255, 255, 0.05);
-  }
+[data-theme='dark'] .article-content th {
+  background-color: rgba(255, 255, 255, 0.05);
+}
+[data-theme='dark'] .article-content tr:nth-child(even) {
+  background-color: rgba(255, 255, 255, 0.02);
+}
+[data-theme='dark'] .article-content tr:hover {
+  background-color: rgba(255, 255, 255, 0.05);
 }
 
 /* 目录 */

@@ -15,6 +15,7 @@ import {
   forceSimulation,
 } from 'd3-force';
 
+import { useTheme } from '../../../hooks/useTheme';
 import { exploreApi } from '../../../api/explore';
 import { draw, resolveEdgeNodes } from './render';
 import { FLOW_EDGE_STRENGTH, MOMENTUM_PULSE, NARROW_WIDTH } from './constants';
@@ -36,7 +37,10 @@ export function nodeRadius(weight = 0) {
 }
 
 /** 读取全站 CSS 变量，构建分类→灰阶明度映射 */
-function buildPalette() {
+const lightNodes = ['#1A1A1A', '#4A4A4A', '#7E7E7E', '#ACACAC'];
+const darkNodes = ['#F4F3FA', '#CDC6DF', '#ACA9B6', '#8B8796'];
+
+function buildPalette(nodeColors) {
   const root = document.documentElement;
   const css = getComputedStyle(root);
   const token = (name, fallback) =>
@@ -55,7 +59,7 @@ function buildPalette() {
     bgPrimary: token('--bg-primary', '#FAFAFA'),
     // 节点专属色池：与 UI 灰阶解耦，4 档均匀拉开明度（原 900/800/600 三档过近，分类辨识度低），
     // 最浅档上抬以在 #F5F5F5 舞台上仍可辨。保持单色，不引入色相。
-    nodeColors: ['#1A1A1A', '#4A4A4A', '#7E7E7E', '#ACACAC'],
+    nodeColors,
   };
 }
 
@@ -102,7 +106,9 @@ export function useConstellation(canvasRef, containerRef, isFullscreen = false) 
   const simRef = useRef(null);
   const transformRef = useRef({ tx: 0, ty: 0, scale: 1 });
   const dimsRef = useRef({ w: 0, h: 0, dpr: 1 });
-  const paletteRef = useRef(buildPalette());
+  const { theme } = useTheme();
+  const nodeColors = theme === 'dark' ? darkNodes : lightNodes;
+  const paletteRef = useRef(null);
   const hoverIdRef = useRef(null);
   const selectedIdRef = useRef(null);
   const rafRef = useRef(null);
@@ -158,6 +164,12 @@ export function useConstellation(canvasRef, containerRef, isFullscreen = false) 
       focusSet: focusSetRef.current,
     });
   }, [canvasRef, neighborsOf]);
+
+  // 切换明暗时仅更新颜色，保留仿真、缩放与选中节点，静止画布也要重绘。
+  useLayoutEffect(() => {
+    paletteRef.current = buildPalette(nodeColors);
+    paint();
+  }, [nodeColors, paint]);
 
   // 是否还有「值得逐帧重绘」的变化：仿真热 / 相机补间 / 悬停选中 / 高 momentum 脉动 / 流动粒子。
   // 一旦全部为否，rAF 休眠，避免静止时空转耗电；任何交互都会通过 kickLoop() 唤醒。
@@ -654,8 +666,8 @@ export function useConstellation(canvasRef, containerRef, isFullscreen = false) 
 
   // 取某分类的画布颜色（图例色块用），读当前 palette
   const getCategoryColor = useCallback(
-    (cat) => categoryColor(cat, paletteRef.current),
-    [],
+    (cat) => categoryColor(cat, { nodeColors }),
+    [nodeColors],
   );
 
   // ---- pointer 事件 ----

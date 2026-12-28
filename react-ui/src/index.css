@@ -4,6 +4,7 @@
 
 /* 导入外部样式表 - 必须在最前面 */
 @import './components/ui/ConfirmDialog.css';
+@import './theme.css';
 
 /* ===================================
    1. CSS 变量定义

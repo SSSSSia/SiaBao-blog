@@ -1,5 +1,5 @@
-import { Suspense } from 'react'
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { Suspense, useLayoutEffect } from 'react'
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import ErrorBoundary from './components/common/ErrorBoundary'
 import ScrollToTop from './components/common/ScrollToTop'
 import Loading from './components/ui/Loading'
@@ -7,6 +7,7 @@ import { AuthProvider } from './providers/AuthProvider'
 import { UnsavedChangesProvider } from './providers/UnsavedChangesProvider'
 import ProtectedRoute from './components/auth/ProtectedRoute'
 import { ToastContainer } from 'react-toastify'
+import { useTheme } from './hooks/useTheme'
 import { retryLazy } from './utils/retryLazy'
 import 'react-toastify/dist/ReactToastify.css'
 
@@ -43,12 +44,37 @@ const NotFound = () => (
   </div>
 )
 
+function SiteAppearance() {
+  const { theme } = useTheme()
+  const admin = useLocation().pathname.startsWith('/admin')
+  useLayoutEffect(() => {
+    document.documentElement.toggleAttribute('data-admin', admin)
+  }, [admin])
+
+  return (
+    <ToastContainer
+      position='top-center'
+      autoClose={5000}
+      hideProgressBar={false}
+      newestOnTop={false}
+      closeOnClick
+      rtl={false}
+      pauseOnFocusLoss
+      draggable
+      pauseOnHover
+      theme={admin ? 'light' : theme}
+      icon={true}
+    />
+  )
+}
+
 function App() {
   return (
     <ErrorBoundary>
       <AuthProvider>
         <BrowserRouter>
           <UnsavedChangesProvider>
+          <SiteAppearance />
           <ScrollToTop />
           <Suspense fallback={<PageLoader />}>
             <Routes>
@@ -90,19 +116,6 @@ function App() {
           </Suspense>
           </UnsavedChangesProvider>
         </BrowserRouter>
-        <ToastContainer
-          position='top-center'
-          autoClose={5000}
-          hideProgressBar={false}
-          newestOnTop={false}
-          closeOnClick
-          rtl={false}
-          pauseOnFocusLoss
-          draggable
-          pauseOnHover
-          theme='light'
-          icon={true}
-        />
       </AuthProvider>
     </ErrorBoundary>
   )

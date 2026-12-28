@@ -3,6 +3,7 @@
  * 极简艺术风格
  */
 
+import { Link } from 'react-router-dom'
 import { Github } from 'lucide-react'
 import './Footer.css'
 
@@ -36,16 +37,16 @@ export default function Footer() {
             <h4 className='footer-heading'>快速链接</h4>
             <ul className='footer-links'>
               <li>
-                <a href='/'>首页</a>
+                <Link to='/'>首页</Link>
               </li>
               <li>
-                <a href='/articles'>文章</a>
+                <Link to='/articles'>文章</Link>
               </li>
               <li>
-                <a href='/explore'>探索</a>
+                <Link to='/explore'>探索</Link>
               </li>
               <li>
-                <a href='/about'>关于</a>
+                <Link to='/about'>关于</Link>
               </li>
             </ul>
           </div>

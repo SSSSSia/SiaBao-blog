@@ -1,4 +1,6 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, fireEvent, within } from '@testing-library/react'
+import { MemoryRouter, useLocation } from 'react-router-dom'
+import Footer from './components/layout/Footer'
 import App from './App'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -32,4 +34,14 @@ describe('App 路由', () => {
     expect(title).toBeInTheDocument()
     expect(screen.getByRole('link', { name: '浏览全部文章' })).toHaveAttribute('href', '/articles')
   })
+})
+
+it('页脚的站内导航不刷新整个文档，保留内存中的阅读记录', () => {
+  function Location() {
+    return <output>{useLocation().pathname}</output>
+  }
+  render(<MemoryRouter><Footer /><Location /></MemoryRouter>)
+  const footer = within(screen.getByRole('contentinfo'))
+  fireEvent.click(footer.getByRole('link', { name: '文章' }))
+  expect(screen.getByText('/articles')).toBeInTheDocument()
 })

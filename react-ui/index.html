@@ -4,6 +4,16 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      // 首次绘制前应用阅读偏好，避免深色页面闪白。
+      if (!location.pathname.startsWith('/admin')) {
+        let mode
+        try { mode = localStorage.getItem('siabao-theme') } catch {}
+        const dark = mode === 'dark' || (mode !== 'light' && window.matchMedia?.('(prefers-color-scheme: dark)').matches)
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+      }
+    </script>
+    <style>html[data-theme="dark"]:not([data-admin]) { background: #161619; }</style>
     <title>SiaBao's Blog</title>
   </head>
   <body>

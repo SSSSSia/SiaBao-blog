@@ -1,10 +1,10 @@
 /**
  * Constellation — 知识星图主组件
  * 挂载 Canvas + 编排 useConstellation hook 与 DOM 面板 / 浮层。
- * 工具栏含：搜索框、复位、刷新、同步 GitHub、主题切换。
+ * 工具栏含：搜索框、复位、刷新、同步 GitHub。
  * 舞台叠层：上升榜侧栏、分类图例、悬停浮层、下钻面板。
  * 深链：?focus= / ?select= 写入 URL，可分享 / 前进后退。
- * 主题：.constellation--dark 局部暗色，偏好持久化到 localStorage。
+ * 主题跟随全站阅读偏好。
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';

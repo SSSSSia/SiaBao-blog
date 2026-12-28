@@ -1,6 +1,8 @@
 import { Link, useLocation } from 'react-router-dom'
-import { Menu, X } from 'lucide-react'
-import { useState } from 'react'
+import { Menu, Monitor, Moon, Search, Sun, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { useTheme } from '../../hooks/useTheme'
+import QuickSearch from './QuickSearch'
 import './Header.css'
 
 const navLinks = [
@@ -11,8 +13,32 @@ const navLinks = [
 ]
 
 export default function Header() {
+  const { preference, setPreference } = useTheme()
+  const ThemeIcon = { light: Sun, dark: Moon, system: Monitor }[preference]
   const location = useLocation()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const lastFocus = useRef(null)
+  const searchButton = useRef(null)
+
+  function openSearch() {
+    lastFocus.current = document.activeElement
+    setMobileMenuOpen(false)
+    setSearchOpen(true)
+  }
+
+  useEffect(() => {
+    function shortcut(event) {
+      if (event.isComposing || event.defaultPrevented) return
+      if (event.key === 'Escape') setMobileMenuOpen(false)
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        if (!searchOpen && !document.querySelector('dialog[open]')) openSearch()
+      }
+    }
+    document.addEventListener('keydown', shortcut)
+    return () => document.removeEventListener('keydown', shortcut)
+  }, [searchOpen])
 
   const toggleMobileMenu = () => {
     setMobileMenuOpen((prev) => !prev)
@@ -22,7 +48,7 @@ export default function Header() {
   const isActive = (path) =>
     path === '/'
       ? location.pathname === '/'
-      : location.pathname === path || location.pathname.startsWith(`${path}/`)
+      : (path === '/articles' && location.pathname === '/search') || location.pathname === path || location.pathname.startsWith(`${path}/`)
 
   return (
     <header className='header'>
@@ -44,14 +70,38 @@ export default function Header() {
           ))}
         </nav>
 
-        <button
-          className='header-mobile-toggle'
-          onClick={toggleMobileMenu}
-          aria-label='切换菜单'
-        >
-          {mobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
-        </button>
+        <div className="header-tools">
+          <button type="button" ref={searchButton} className="header-search-button"
+            aria-label="全站搜索" title="全站搜索 (Ctrl / ⌘ + K)" aria-haspopup="dialog"
+            aria-keyshortcuts="Control+k Meta+k" onClick={openSearch}>
+            <Search size={17} />
+            <span>搜索</span>
+            <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'}</kbd>
+          </button>
+          <label className="header-theme" title="阅读主题">
+            <ThemeIcon size={18} aria-hidden="true" />
+            <select aria-label="阅读主题" value={preference} onChange={event => setPreference(event.target.value)}>
+              <option value="system">跟随系统</option>
+              <option value="light">浅色</option>
+              <option value="dark">深色</option>
+            </select>
+          </label>
+          <button
+            className='header-mobile-toggle'
+            onClick={toggleMobileMenu}
+            aria-expanded={mobileMenuOpen}
+            aria-label='切换菜单'
+          >
+            {mobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
+          </button>
+        </div>
       </div>
+      {searchOpen && <QuickSearch onClose={() => {
+        setSearchOpen(false)
+        const target = lastFocus.current
+        const focus = target && target !== document.body ? target : searchButton.current
+        focus?.focus({ preventScroll: true })
+      }} />}
     </header>
   )
 }

@@ -68,7 +68,7 @@
   align-items: center;
   justify-content: center;
   padding: var(--space-6, 48px);
-  background: #fff;
+  background: var(--bg-primary);
   border-radius: var(--radius-sm, 2px);
 }
 

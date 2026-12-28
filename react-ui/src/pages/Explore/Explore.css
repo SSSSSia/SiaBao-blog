@@ -23,9 +23,9 @@
   background: linear-gradient(
     135deg,
     var(--color-white) 0%,
-    #EAEAEA 25%,
+    var(--bg-tertiary) 25%,
     var(--color-white) 50%,
-    #E8E8E8 75%,
+    var(--bg-tertiary) 75%,
     var(--color-white) 100%
   );
   background-size: 400% 400%;
