@@ -1,0 +1,64 @@
+import { fireEvent, render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import Sidebar from './Sidebar'
+
+const categories = Array.from({ length: 12 }, (_, i) => ({ name: '分类' + i, count: 12 - i }))
+const tags = Array.from({ length: 26 }, (_, i) => ({ name: 'Tag' + i, count: 26 - i }))
+
+function panel(selection = {}) {
+  const onChange = vi.fn()
+  render(<MemoryRouter><Sidebar categories={categories} tags={tags} selection={selection} onChange={onChange} /></MemoryRouter>)
+  return onChange
+}
+
+it('默认精简展示，选中的低频项仍然可见，支持展开和折叠', () => {
+  const onChange = panel({ tag: 'Tag25' })
+  expect(screen.queryByLabelText('筛选分类 分类11')).toBeNull()
+  const picked = screen.getByLabelText('筛选标签 Tag25')
+  expect(picked).toHaveAttribute('aria-pressed', 'true')
+  fireEvent.click(picked)
+  expect(onChange).toHaveBeenCalledWith({ tag: null })
+  fireEvent.click(screen.getByRole('button', { name: /展开全部分类/ }))
+  expect(screen.getByLabelText('筛选分类 分类11')).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: '收起分类' }))
+  expect(screen.queryByLabelText('筛选分类 分类11')).toBeNull()
+})
+
+it('查找只筛选侧栏名称，不改文章查询，用 # 查标签，Esc 清除查找', () => {
+  const onChange = panel()
+  const field = screen.getByLabelText('查找分类或标签')
+  fireEvent.change(field, { target: { value: '#taG25' } })
+  expect(screen.getByLabelText('筛选标签 Tag25')).toHaveTextContent('1')
+  expect(screen.queryByLabelText('筛选标签 Tag1')).toBeNull()
+  expect(onChange).not.toHaveBeenCalled()
+  fireEvent.change(field, { target: { value: 'not here' } })
+  expect(screen.getByText('没有匹配的分类或标签')).toBeVisible()
+  fireEvent.keyDown(field, { key: 'Escape' })
+  expect(field).toHaveValue('')
+  expect(screen.getByLabelText('筛选标签 Tag0')).toBeVisible()
+})
+
+it('独立分类与标签页仍然使用普通导航链接', () => {
+  render(<MemoryRouter><Sidebar categories={[{ id: 1, name: '技术', slug: 'tech', count: 2 }]}
+    tags={[{ id: 1, name: 'C++', slug: 'c++', count: 1 }]} /></MemoryRouter>)
+  expect(screen.getByRole('link', { name: /技术/ })).toHaveAttribute('href', '/category/tech')
+  expect(screen.getByRole('link', { name: /C\+\+/ })).toHaveAttribute('href', '/tag/c%2B%2B')
+  expect(screen.queryByLabelText('查找分类或标签')).toBeNull()
+})
+
+it('过期的条件可以删除，同时保留常用的 8 个有效分类', () => {
+  panel({ category: '过期' })
+  expect(screen.getByLabelText('筛选分类 过期')).toHaveTextContent('0')
+  expect(screen.getByLabelText('筛选分类 分类7')).toBeVisible()
+  expect(screen.getByLabelText('展开全部分类')).toHaveTextContent('展开其余 4 个')
+})
+
+it('折起分组后通过查找选择选项，该组重新展开以便确认', () => {
+  panel()
+  fireEvent.click(screen.getByText('标签', { selector: 'button' }))
+  const field = screen.getByLabelText('查找分类或标签')
+  fireEvent.change(field, { target: { value: '#Tag0' } })
+  fireEvent.click(screen.getByLabelText('筛选标签 Tag0'))
+  expect(field).toHaveValue('')
+  expect(screen.getByLabelText('筛选标签 Tag0')).toBeVisible()
+})

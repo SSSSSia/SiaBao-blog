@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import dayjs from 'dayjs'
 import { articleApi } from '../../api/articles'
-import { createCatalog, nameOf } from '../../utils/articleCatalog'
+import { createCatalog } from '../../utils/articleCatalog'
+import { filterArticles, filterParam, resolveFilter } from './filters'
 
 // 列表、侧栏和排序共用一份公开元数据。搜索接口返回的统计量是占位值。
 async function getPublished(query, cancelled) {
@@ -13,12 +14,7 @@ async function getPublished(query, cancelled) {
     items.push(...articles)
     if (!articles.length || !(items.length < total)) break
   }
-  return items.filter(item => item.status !== 'draft')
-}
-
-function findFilter(values, key) {
-  if (!key) return null
-  return values?.find(item => item.name === key) || values?.find(item => item.slug === key)
+  return items.filter(item => item.status === 'published')
 }
 
 function publishedDate(item) {
@@ -34,11 +30,9 @@ export default function useArticleResults({ query, category, tag, sort, view, li
   const [catalog, setCatalog] = useState(null)
   const [search, setSearch] = useState(null)
   const [attempt, setAttempt] = useState(0)
-  const selectedCategory = findFilter(catalog?.categories, category)
-  const selectedTag = findFilter(catalog?.tags, tag)
-  const categoryName = selectedCategory?.name || category
-  const tagName = selectedTag?.name || tag
-  const key = JSON.stringify([query, categoryName, tagName, attempt])
+  const selectedCategory = resolveFilter(catalog?.categories, category)
+  const selectedTag = resolveFilter(catalog?.tags, tag)
+  const key = JSON.stringify([query, attempt])
 
   useEffect(() => {
     let cancelled = false
@@ -50,31 +44,32 @@ export default function useArticleResults({ query, category, tag, sort, view, li
     return () => { cancelled = true }
   }, [attempt])
 
-  // 带筛选的旧链接先用侧栏元数据将 slug 还原成接口要求的原名。
-  const waitForFilters = !!(category || tag) && !catalog?.articles
+  // 每个关键词仅加载一次完整命中集，切换分类和标签可直接重算篇数，不重复请求正文搜索。
   useEffect(() => {
-    if (!query || waitForFilters) return
+    if (!query) return
     let cancelled = false
-    const params = { q: query, category: categoryName, tags: tagName }
-    getPublished(params, () => cancelled).then(articles => {
+    getPublished({ q: query }, () => cancelled).then(articles => {
       if (!cancelled) setSearch({ key, articles })
     }).catch(() => {
       if (!cancelled) setSearch({ key, failed: true })
     })
     return () => { cancelled = true }
-  }, [query, waitForFilters, categoryName, tagName, key])
+  }, [query, key])
 
   const current = query ? (search?.key === key ? search : null) : catalog
-  const articles = useMemo(() => {
+  const source = useMemo(() => {
     if (!catalog?.articles || !current?.articles) return []
-    const rows = current.articles.filter(item =>
-      (!libraryIds || libraryIds.has(String(item.id))) &&
-      (!categoryName || nameOf(item.category) === categoryName) &&
-      (!tagName || item.tags?.some(tag => nameOf(tag) === tagName)),
-    )
-    const sorted = query ? rows.map(item => ({ ...item, stats: catalog.stats.get(item.id) || item.stats })) : rows
+    const rows = current.articles.filter(item => catalog.stats.has(item.id) &&
+      (!libraryIds || libraryIds.has(String(item.id))))
+    return query ? rows.map(item => ({ ...item, stats: catalog.stats.get(item.id) || item.stats })) : rows
+  }, [catalog, current, libraryIds, query])
+
+  const selection = useMemo(() => ({ category: selectedCategory, tag: selectedTag }),
+    [selectedCategory, selectedTag])
+  const filtered = useMemo(() => filterArticles(source, selection), [source, selection])
+  const articles = useMemo(() => {
     const metric = sort === 'popular' ? 'views' : sort === 'liked' ? 'likes' : null
-    return sorted.sort((a, b) => {
+    return [...filtered.articles].sort((a, b) => {
       // 时间轴始终按年月倒序，阅读量和点赞数只影响同一个月内的顺序。
       const timeA = dayjs(publishedDate(a))
       const timeB = dayjs(publishedDate(b))
@@ -85,14 +80,19 @@ export default function useArticleResults({ query, category, tag, sort, view, li
       const diff = metric ? (b.stats?.[metric] || 0) - (a.stats?.[metric] || 0) : 0
       return diff || (timeB.valueOf() || 0) - (timeA.valueOf() || 0)
     })
-  }, [catalog, current, categoryName, tagName, query, libraryIds, sort, view])
+  }, [filtered.articles, sort, view])
+
+  function paramsFor(changes) {
+    const params = {}
+    if ('category' in changes) params.category = filterParam(catalog?.categories, changes.category)
+    if ('tag' in changes) params.tag = filterParam(catalog?.tags, changes.tag)
+    return params
+  }
 
   return {
-    articles,
-    categories: catalog?.categories,
-    tags: catalog?.tags,
-    selectedCategory,
-    selectedTag,
+    articles, source, selection, paramsFor,
+    categories: filtered.categories,
+    tags: filtered.tags,
     failed: catalog?.failed || current?.failed,
     loading: !catalog || !current,
     retry: () => {

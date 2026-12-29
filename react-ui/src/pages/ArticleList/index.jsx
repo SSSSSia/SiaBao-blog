@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Bookmark, Clock3, FileText, List, PanelsTopLeft, SlidersHorizontal, X, CalendarDays } from 'lucide-react'
+import { Bookmark, CalendarDays, Clock3, FileText, FolderOpen, List, PanelsTopLeft, Search, SlidersHorizontal, X } from 'lucide-react'
 import Header from '../../components/layout/Header'
 import Footer from '../../components/layout/Footer'
 import Sidebar from '../../components/layout/Sidebar'
@@ -12,6 +12,7 @@ import Loading from '../../components/ui/Loading'
 import { articleMatchPath, rememberSearch } from '../../utils/searchHistory'
 import { useReadingLibrary } from '../../utils/readingLibrary'
 import useArticleResults, { monthLabel } from './useArticleResults'
+import { filterArticles } from './filters'
 import useListPosition from './useListPosition'
 import './ArticleList.css'
 
@@ -26,19 +27,23 @@ const LIBRARIES = [
   ['later', '稍后阅读', <Clock3 size={16} />],
 ]
 
-function FilterDrawer({ filters, onApply, onClose }) {
+function FilterDrawer({ source, selection, onApply, onClose }) {
   const dialog = useRef(null)
-  const [category, setCategory] = useState(filters.selectedCategory)
-  const [tag, setTag] = useState(filters.selectedTag)
+  const [draft, setDraft] = useState(selection)
+  const { categories, tags, articles } = useMemo(() => filterArticles(source, draft), [source, draft])
+  const changed = draft.category !== selection.category || draft.tag !== selection.tag
 
   useEffect(() => {
     const node = dialog.current
-    node.showModal()
+    const opener = document.activeElement
+    if (node.showModal) node.showModal()
+    else node.setAttribute('open', '')
     const previous = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     return () => {
       document.body.style.overflow = previous
-      node.close()
+      node.close?.()
+      opener?.focus({ preventScroll: true })
     }
   }, [])
 
@@ -53,21 +58,28 @@ function FilterDrawer({ filters, onApply, onClose }) {
   return (
     <dialog className="archive-drawer" ref={dialog} aria-label="筛选面板" onCancel={onClose}
       onClick={event => { if (event.target === dialog.current) onClose() }}>
-      <Sidebar {...filters} onMobileClose={onClose}
-        selectedCategory={category} selectedTag={tag}
-        onCategoryClick={setCategory} onTagClick={setTag}
-        hasActiveFilters={Boolean(category || tag)}
-        hasPendingFilterChanges={category !== filters.selectedCategory || tag !== filters.selectedTag}
-        onApplyFilters={() => onApply({ category, tag })}
-        onClearFilters={() => onApply({ category: null, tag: null })}
-      />
+      <div className="archive-drawer-body">
+        <div className="archive-drawer-head">
+          <h2>筛选</h2>
+          <button type="button" onClick={onClose} aria-label="关闭筛选面板"><X size={20} /></button>
+        </div>
+        <Sidebar categories={categories} tags={tags} selection={draft}
+          onChange={changes => setDraft(current => ({ ...current, ...changes }))} />
+        <div className="archive-drawer-actions">
+          <button type="button" disabled={!draft.category && !draft.tag}
+            onClick={() => setDraft({ category: null, tag: null })}>重置</button>
+          <button type="button" aria-live="polite" onClick={changed ? () => onApply(draft) : onClose}>
+            查看 {articles.length} 篇文章
+          </button>
+        </div>
+      </div>
     </dialog>
   )
 }
 
-function Results({ articles, view, query }) {
+function Results({ articles, view, query, selection, onFilter }) {
   const card = item => (
-    <ArticleCard key={item.id} article={item} query={query}
+    <ArticleCard key={item.id} article={item} query={query} selection={selection} onFilter={onFilter}
       to={query ? articleMatchPath(item) : undefined}
       onClick={query ? () => rememberSearch(query) : undefined} />
   )
@@ -105,7 +117,7 @@ export default function ArticleList({ searchPage = false }) {
   const size = Number(params.get('pageSize') ?? params.get('page_size'))
   const pageSize = PAGE_SIZES.includes(size) ? size : PAGE_SIZES[0]
 
-  const { articles, categories, tags, selectedCategory, selectedTag, failed, loading, retry } =
+  const { articles, categories, tags, source, selection, paramsFor, failed, loading, retry } =
     useArticleResults({ query, category, tag, sort, view, libraryIds })
   const pages = Math.ceil(articles.length / pageSize)
   const requestedPage = Number(params.get('page'))
@@ -113,7 +125,7 @@ export default function ArticleList({ searchPage = false }) {
     ? Math.min(requestedPage, pages || 1) : 1
   const visible = articles.slice((page - 1) * pageSize, page * pageSize)
   const ready = !failed && !loading
-  useListPosition(ready)
+  const resetPosition = useListPosition(ready)
 
   // 结果返回后再纠正旧页码；不能让加载时的空数组覆盖用户分享的第二页。
   useEffect(() => {
@@ -136,17 +148,16 @@ export default function ArticleList({ searchPage = false }) {
     if (next.toString() !== params.toString()) setParams(next, { replace })
   }
 
-  const filters = {
-    filterMode: true, categories, tags,
-    selectedCategory: selectedCategory?.slug || category,
-    selectedTag: selectedTag?.slug || tag,
-    onCategoryClick: category => update({ category }),
-    onTagClick: tag => update({ tag }),
+  function applyFilters(changes) {
+    resetPosition()
+    update(paramsFor(changes))
+    setDrawerOpen(false)
   }
+  const filterCount = Number(!!category) + Number(!!tag)
   const active = [
-    ['q', '搜索关键词', query],
-    ['category', '分类筛选', selectedCategory?.name || category],
-    ['tag', '标签筛选', selectedTag?.name || tag],
+    ['q', '搜索关键词', query, Search],
+    ['category', '分类筛选', selection.category, FolderOpen],
+    ['tag', '标签筛选', selection.tag],
     ['library', '阅读筛选', library?.[1]],
   ].filter(([, , label]) => label)
   const clearFilters = () => update({ q: null, category: null, tag: null, library: null })
@@ -160,8 +171,9 @@ export default function ArticleList({ searchPage = false }) {
             <h1>{searchPage ? '文章搜索' : '全部文章'}</h1>
             {ready && <span role="status">{articles.length} 篇</span>}
             <button type="button" className="archive-filter-trigger" aria-haspopup="dialog"
-              aria-expanded={drawerOpen} onClick={() => setDrawerOpen(true)}>
+              aria-expanded={drawerOpen} disabled={!ready} onClick={() => setDrawerOpen(true)}>
               <SlidersHorizontal size={16} />筛选
+              {filterCount > 0 && <span className="archive-filter-count">{filterCount}</span>}
             </button>
           </div>
           <SearchField query={query} onSearch={(q, options) => {
@@ -198,9 +210,10 @@ export default function ArticleList({ searchPage = false }) {
           </div>
           {active.length > 0 && (
             <div className="archive-filters">
-              {active.map(([key, name, label]) => (
+              {active.map(([key, name, label, Icon]) => (
                 <button key={key} type="button" aria-label={'移除' + name} title={label}
                   onClick={() => update({ [key]: null })}>
+                  {Icon && <Icon size={14} aria-hidden="true" />}
                   <span>{key === 'tag' && '#'}{label}</span><X size={14} />
                 </button>
               ))}
@@ -224,18 +237,20 @@ export default function ArticleList({ searchPage = false }) {
             </div>
           ) : (
             <>
-              <Results articles={visible} view={view} query={query} />
+              <Results articles={visible} view={view} query={query} selection={selection} onFilter={applyFilters} />
               <Pagination currentPage={page} totalPages={pages} maxVisiblePages={5} onPageChange={next => {
+                resetPosition()
                 update({ page: next === 1 ? null : next })
-                window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
               }} />
             </>
           )}
         </div>
 
-        <div className="archive-sidebar"><Sidebar {...filters} /></div>
-        {drawerOpen && <FilterDrawer filters={filters} onClose={() => setDrawerOpen(false)}
-          onApply={draft => { update(draft); setDrawerOpen(false) }} />}
+        <div className="archive-sidebar">
+          {ready && <Sidebar categories={categories} tags={tags} selection={selection} onChange={applyFilters} />}
+        </div>
+        {drawerOpen && ready && <FilterDrawer source={source} selection={selection}
+          onClose={() => setDrawerOpen(false)} onApply={applyFilters} />}
       </main>
       <Footer />
     </div>

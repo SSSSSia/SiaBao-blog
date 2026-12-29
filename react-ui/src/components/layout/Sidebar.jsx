@@ -1,181 +1,128 @@
-﻿import { useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Tag, FolderOpen, ChevronDown, X } from 'lucide-react'
+import { ChevronDown, FolderOpen, Search, Tag, X } from 'lucide-react'
 import './Sidebar.css'
 
-export default function Sidebar({
-  categories = [],
-  tags = [],
-  onCategoryClick,
-  onTagClick,
-  selectedCategory,
-  selectedTag,
-  filterMode = false,
-  hasActiveFilters = false,
-  hasPendingFilterChanges = false,
-  onApplyFilters,
-  onClearFilters,
-  onMobileClose,
-}) {
-  const [isCategoriesExpanded, setIsCategoriesExpanded] = useState(true)
-  const [isTagsExpanded, setIsTagsExpanded] = useState(true)
+const limits = { category: 8, tag: 10 }
+
+function FilterGroup({ kind, items, selected, onChange, searching }) {
+  const [expanded, setExpanded] = useState(false)
+  const [collapsed, setCollapsed] = useState(false)
+  const id = useId()
+  const category = kind === 'category'
+  const title = category ? '分类' : '标签'
+  const Icon = category ? FolderOpen : Tag
+  const limit = limits[kind]
+  const open = searching || !collapsed
+  const canExpand = onChange && !searching && items.length > limit
+  const visible = canExpand && !expanded ? items.slice(0, limit) : [...items]
+
+  // 保证深链接、已失效和低频的选项都能被取消，查找时只展示匹配项。
+  if (selected && !searching && !visible.some(item => item.name === selected)) {
+    const active = items.find(item => item.name === selected)
+    if (active) visible.pop()
+    visible.unshift(active || { name: selected, count: 0 })
+  }
+  if (!visible.length) return null
 
   return (
-    <aside className='sidebar'>
-      <div className='sidebar-mobile-toolbar'>
-        <h2 className='sidebar-mobile-title'>筛选</h2>
-        <button
-          className='sidebar-mobile-close'
-          onClick={onMobileClose}
-          aria-label='关闭筛选面板'
-          type='button'
-        >
-          <X size={16} />
-          <span>完成</span>
-        </button>
+    <section className="sidebar-section" aria-label={title}>
+      <div className="sidebar-heading">
+        <h3>
+          <button type="button" className="sidebar-title" aria-expanded={open} aria-controls={id}
+            disabled={searching} onClick={() => setCollapsed(!collapsed)}>
+            <Icon size={17} aria-hidden="true" />{title}
+            <span className="sidebar-total">{items.length}</span>
+            {!searching && <ChevronDown className="sidebar-chevron" size={15} aria-hidden="true" />}
+          </button>
+        </h3>
+        {selected && <button type="button" className="sidebar-clear" aria-label={'清除' + title}
+          title={'清除' + title + '「' + selected + '」'} onClick={() => onChange({ [kind]: null })}>清除</button>}
       </div>
-
-      {categories.length > 0 && (
-        <div className='sidebar-section'>
-          <button
-            className='sidebar-title-btn'
-            onClick={() => setIsCategoriesExpanded((prev) => !prev)}
-            aria-expanded={isCategoriesExpanded}
-            type='button'
-          >
-            <h3 className='sidebar-title'>
-              <FolderOpen size={18} />
-              分类
-            </h3>
-            <ChevronDown
-              size={16}
-              className={`sidebar-chevron ${isCategoriesExpanded ? 'sidebar-chevron-open' : ''}`}
-            />
+      <div id={id} hidden={!open}>
+        <ul className={category ? 'sidebar-list' : 'sidebar-tags'}>
+          {visible.map(item => {
+            const active = selected === item.name
+            const label = (
+              <>
+                <span className="sidebar-name">{!category && '#'}{item.name}</span>
+                <span className="sidebar-count">{item.count}</span>
+              </>
+            )
+            return (
+              <li key={item.name}>
+                {onChange ? (
+                  <button type="button" className="sidebar-choice" aria-pressed={active}
+                    aria-label={'筛选' + title + ' ' + item.name} aria-description={item.count + ' 篇文章'}
+                    title={item.name + ' · ' + item.count + ' 篇文章'}
+                    onClick={() => {
+                      setCollapsed(false)
+                      onChange({ [kind]: active ? null : item.name })
+                    }}>
+                    {label}
+                  </button>
+                ) : (
+                  <Link className="sidebar-choice" to={'/' + kind + '/' + encodeURIComponent(item.slug)}>{label}</Link>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+        {canExpand && (
+          <button type="button" className="sidebar-more" aria-expanded={expanded}
+            aria-label={expanded ? '收起' + title : '展开全部' + title}
+            onClick={() => setExpanded(!expanded)}>
+            {expanded ? '收起' : '展开其余 ' + (items.length - limit) + ' 个'}
+            <ChevronDown size={14} className="sidebar-chevron" aria-hidden="true" />
           </button>
-          <div
-            className={`sidebar-collapsible ${
-              isCategoriesExpanded ? 'sidebar-collapsible-open' : ''
-            }`}
-            aria-hidden={!isCategoriesExpanded}
-          >
-            <ul className='sidebar-list'>
-              {categories.map((category) => {
-                const isSelected = selectedCategory === category.slug
-                const handleClick = (event) => {
-                  if (filterMode && onCategoryClick) {
-                    event.preventDefault()
-                    onCategoryClick(isSelected ? null : category.slug)
-                  }
-                }
+        )}
+      </div>
+    </section>
+  )
+}
 
-                return (
-                  <li key={category.id}>
-                    {filterMode ? (
-                      <button
-                        className={`sidebar-link sidebar-link-button ${
-                          isSelected ? 'sidebar-link-active' : ''
-                        }`}
-                        onClick={handleClick}
-                        aria-label={`筛选分类 ${category.name}`}
-                        aria-pressed={isSelected}
-                        type='button'
-                      >
-                        {category.name}
-                        <span className='sidebar-count'>{category.count}</span>
-                      </button>
-                    ) : (
-                      <Link to={`/category/${category.slug}`} className='sidebar-link'>
-                        {category.name}
-                        <span className='sidebar-count'>{category.count}</span>
-                      </Link>
-                    )}
-                  </li>
-                )
-              })}
-            </ul>
-          </div>
+export default function Sidebar({ categories = [], tags = [], selection = {}, onChange }) {
+  const [query, setQuery] = useState('')
+  const input = useRef(null)
+  const term = query.trim().toLowerCase()
+  const searching = !!term
+  const tagOnly = term.startsWith('#')
+  const needle = tagOnly ? term.slice(1).trim() : term
+  const matches = item => item.name.toLowerCase().includes(needle)
+  const groups = tagOnly ? [] : categories.filter(matches)
+  const labels = tags.filter(matches)
+
+  function choose(changes) {
+    setQuery('')
+    onChange(changes)
+  }
+  function clearSearch() {
+    setQuery('')
+    input.current?.focus()
+  }
+
+  const change = onChange && choose
+  return (
+    <aside className="sidebar" aria-label="分类与标签">
+      {onChange && (
+        <div className="sidebar-find">
+          <Search size={15} aria-hidden="true" />
+          <input ref={input} type="search" value={query} placeholder="查找分类或 #标签"
+            aria-label="查找分类或标签" onChange={event => setQuery(event.target.value)}
+            onKeyDown={event => {
+              if (event.key === 'Escape' && query && !event.nativeEvent.isComposing) {
+                event.preventDefault()
+                event.stopPropagation()
+                clearSearch()
+              }
+            }} />
+          {query && <button type="button" aria-label="清空查找" onClick={clearSearch}><X size={15} /></button>}
         </div>
       )}
-
-      {tags.length > 0 && (
-        <div className='sidebar-section'>
-          <button
-            className='sidebar-title-btn'
-            onClick={() => setIsTagsExpanded((prev) => !prev)}
-            aria-expanded={isTagsExpanded}
-            type='button'
-          >
-            <h3 className='sidebar-title'>
-              <Tag size={18} />
-              标签
-            </h3>
-            <ChevronDown
-              size={16}
-              className={`sidebar-chevron ${isTagsExpanded ? 'sidebar-chevron-open' : ''}`}
-            />
-          </button>
-          <div
-            className={`sidebar-collapsible ${
-              isTagsExpanded ? 'sidebar-collapsible-open' : ''
-            }`}
-            aria-hidden={!isTagsExpanded}
-          >
-            <div className='sidebar-tags'>
-              {tags.map((tag) => {
-                const isSelected = selectedTag === tag.slug
-                const handleClick = (event) => {
-                  if (filterMode && onTagClick) {
-                    event.preventDefault()
-                    onTagClick(isSelected ? null : tag.slug)
-                  }
-                }
-
-                return (
-                  <span key={tag.id}>
-                    {filterMode ? (
-                      <button
-                        className={`sidebar-tag sidebar-tag-button ${
-                          isSelected ? 'sidebar-tag-active' : ''
-                        }`}
-                        onClick={handleClick}
-                        aria-label={`筛选标签 ${tag.name}`}
-                        aria-pressed={isSelected}
-                        type='button'
-                      >
-                        #{tag.name}
-                      </button>
-                    ) : (
-                      <Link to={`/tag/${tag.slug}`} className='sidebar-tag'>
-                        #{tag.name}
-                      </Link>
-                    )}
-                  </span>
-                )
-              })}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {filterMode && (
-        <div className='sidebar-mobile-action-bar'>
-          <button
-            type='button'
-            className='sidebar-action secondary'
-            onClick={onClearFilters}
-            disabled={!hasActiveFilters}
-          >
-            清空筛选
-          </button>
-          <button
-            type='button'
-            className='sidebar-action primary'
-            onClick={onApplyFilters}
-            disabled={!hasPendingFilterChanges}
-          >
-            应用筛选
-          </button>
-        </div>
+      <FilterGroup kind="category" items={groups} selected={selection.category} onChange={change} searching={searching} />
+      <FilterGroup kind="tag" items={labels} selected={selection.tag} onChange={change} searching={searching} />
+      {!groups.length && !labels.length && (searching || (!selection.category && !selection.tag)) && (
+        <p className="sidebar-empty" role="status">{searching ? '没有匹配的分类或标签' : '暂无可选分类或标签'}</p>
       )}
     </aside>
   )

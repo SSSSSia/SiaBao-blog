@@ -70,6 +70,18 @@ describe('ArticleCard 组件', () => {
     expect(screen.getByText('#测试')).toBeInTheDocument()
   })
 
+  it('相同标签只有一个筛选按钮，兼容名称与对象混排', () => {
+    const article = { ...mockArticle, tags: ['React', null, ...mockArticle.tags, '测试'] }
+    render(
+      <BrowserRouter>
+        <ArticleCard article={article} selection={{ tag: 'React' }} onFilter={vi.fn()} />
+      </BrowserRouter>
+    )
+
+    expect(screen.getAllByLabelText('移除标签 React 筛选')).toHaveLength(1)
+    expect(screen.getAllByLabelText('按标签 测试 筛选')).toHaveLength(1)
+  })
+
   it('应该显示文章统计数据', () => {
     render(
       <BrowserRouter>

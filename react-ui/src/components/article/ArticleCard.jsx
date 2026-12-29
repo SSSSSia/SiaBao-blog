@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { Calendar, Eye, Heart, Clock } from 'lucide-react'
 import dayjs from 'dayjs'
+import { nameOf, tagsByName } from '../../utils/articleCatalog'
 import SearchHighlight from './SearchHighlight'
 import './ArticleCard.css'
 
@@ -31,9 +32,22 @@ function resolveArticleRouteId(article) {
   return ''
 }
 
-export default function ArticleCard({ article, featured = false, query, to, onClick }) {
+function Term({ kind, name, selection, onFilter, children }) {
+  const isTag = kind === 'tag'
+  const className = isTag ? 'tag' : 'article-card-category'
+  if (!onFilter) return <span className={className}>{children}</span>
+  const active = selection?.[kind] === name
+  const label = (active ? '移除' : '按') + (isTag ? '标签 ' : '分类 ') + name + ' 筛选'
+  return (
+    <button type="button" className={className} aria-pressed={active} aria-label={label} title={label}
+      onClick={() => onFilter({ [kind]: active ? null : name })}>
+      {children}
+    </button>
+  )
+}
+
+export default function ArticleCard({ article, featured = false, query, to, onClick, selection, onFilter }) {
   const {
-    id,
     title,
     excerpt,
     category,
@@ -47,25 +61,65 @@ export default function ArticleCard({ article, featured = false, query, to, onCl
   const articleUrl = routeId ? `/articles/${encodeURIComponent(routeId)}` : '/articles'
   const summary = query && article.match_excerpt ? article.match_excerpt : excerpt
 
-  const categoryName = typeof category === 'string' ? category : category?.name
-
-  const normalizedTags = (tags || [])
-    .map((tag, index) => {
-      if (typeof tag === 'string') {
-        return {
-          id: `${routeId || id || 'article'}-tag-${index}`,
-          name: tag,
-        }
-      }
-      return tag
-    })
-    .filter((tag) => tag?.name)
+  const categoryName = nameOf(category)
+  const tagNames = [...tagsByName(tags).keys()]
 
   const publishedDate =
     publishedAt ||
     article.published_at ||
     article.updatedAt ||
     article.updated_at
+
+  // 筛选按钮与文章链接并列，避免按钮嵌在链接里。
+  const metadata = (
+    <>
+      <div className='article-card-meta'>
+        {categoryName && (
+          <Term kind="category" name={categoryName} selection={selection} onFilter={onFilter}>
+            {categoryName}
+          </Term>
+        )}
+
+        <div className='article-card-stats'>
+          <span className='meta-item'>
+            <Calendar size={14} />
+            {publishedDate ? dayjs(publishedDate).format('YYYY-MM-DD') : '日期未知'}
+          </span>
+
+          {readingTime && (
+            <span className='meta-item'>
+              <Clock size={14} />
+              {readingTime} 分钟
+            </span>
+          )}
+
+          {stats?.views !== undefined && (
+            <span className='meta-item'>
+              <Eye size={14} />
+              {stats.views}
+            </span>
+          )}
+
+          {stats?.likes !== undefined && (
+            <span className='meta-item'>
+              <Heart size={14} />
+              {stats.likes}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {tagNames.length > 0 && (
+        <div className='article-card-tags'>
+          {tagNames.map(name => (
+            <Term key={name} kind="tag" name={name} selection={selection} onFilter={onFilter}>
+              #<SearchHighlight text={name} query={query} />
+            </Term>
+          ))}
+        </div>
+      )}
+    </>
+  )
 
   return (
     <article
@@ -82,50 +136,9 @@ export default function ArticleCard({ article, featured = false, query, to, onCl
           <p className='article-card-excerpt'><SearchHighlight text={summary} query={query} /></p>
         )}
 
-        <div className='article-card-meta'>
-          {categoryName && (
-            <span className='article-card-category'>{categoryName}</span>
-          )}
-
-          <div className='article-card-stats'>
-            <span className='meta-item'>
-              <Calendar size={14} />
-              {publishedDate ? dayjs(publishedDate).format('YYYY-MM-DD') : '日期未知'}
-            </span>
-
-            {readingTime && (
-              <span className='meta-item'>
-                <Clock size={14} />
-                {readingTime} 分钟
-              </span>
-            )}
-
-            {stats?.views !== undefined && (
-              <span className='meta-item'>
-                <Eye size={14} />
-                {stats.views}
-              </span>
-            )}
-
-            {stats?.likes !== undefined && (
-              <span className='meta-item'>
-                <Heart size={14} />
-                {stats.likes}
-              </span>
-            )}
-          </div>
-        </div>
-
-        {normalizedTags.length > 0 && (
-          <div className='article-card-tags'>
-            {normalizedTags.map((tag) => (
-              <span key={tag.id} className='tag'>
-                #<SearchHighlight text={tag.name} query={query} />
-              </span>
-            ))}
-          </div>
-        )}
+        {!onFilter && metadata}
       </Link>
+      {onFilter && metadata}
     </article>
   )
 }

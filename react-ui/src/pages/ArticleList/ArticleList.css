@@ -78,19 +78,15 @@
 .archive-message { padding-block: 4rem; text-align: center; color: var(--text-secondary); }
 .archive-message h2 { margin: 1rem 0; font-size: 1.25rem; }
 
-.archive-sidebar { position: sticky; top: 84px; }
-.archive .sidebar-title-btn { display: flex; }
-.archive .sidebar-title { margin: 0; gap: .55rem; }
-.archive .sidebar-collapsible-open { max-height: none; overflow: visible; }
-.archive .sidebar-collapsible:not(.sidebar-collapsible-open) { visibility: hidden; }
-.archive .sidebar { gap: 1.25rem; }
-.archive .sidebar-section { padding: 1.25rem; border-radius: 8px; }
-.archive .sidebar-list, .archive .sidebar-tags { gap: .5rem; }
-.archive .sidebar-link-button { padding: .6rem .7rem; }
-.archive .sidebar-tag-button { padding: .4rem .7rem; }
-.archive .sidebar-link-button, .archive .sidebar-tag-button { overflow-wrap: anywhere; max-width: 100%; }
-.archive .sidebar-tags > span { min-width: 0; }
-.archive .sidebar-count { color: var(--text-secondary); }
+.archive-sidebar {
+  position: sticky;
+  top: 84px;
+  min-width: 0;
+  max-height: calc(100vh - 100px);
+  max-height: calc(100dvh - 100px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
 
 .archive-results { overflow-wrap: anywhere; }
 .archive-card { display: grid; gap: 1.5rem; }
@@ -99,7 +95,46 @@
 .archive .article-card-meta:last-child { margin-bottom: 0; }
 .archive .article-card-stats { color: var(--text-secondary); gap: 1rem; }
 .archive .article-card-tags { gap: .5rem; }
-.archive .article-card-category { color: var(--text-secondary); }
+.archive .article-card-link { position: static; }
+.archive .article-card-link > * { position: relative; z-index: 1; }
+.archive .article-card-link::after {
+  display: block;
+  inset: 0;
+  width: auto;
+  height: auto;
+  background: transparent;
+}
+.archive .article-card-link:focus-visible::after { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.archive .article-card-link:focus-visible { outline: none; }
+.archive .article-card button {
+  position: relative;
+  z-index: 1;
+  max-width: 100%;
+  min-height: 32px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  font-family: inherit;
+}
+.archive .article-card-category {
+  background: transparent;
+  color: var(--text-secondary);
+  border: 0;
+  padding: .15rem 0;
+  text-decoration: underline;
+  text-decoration-color: var(--color-gray-200);
+  text-underline-offset: .32em;
+}
+.archive .article-card-category:hover,
+.archive .article-card-category[aria-pressed="true"] { color: var(--focus-ring); text-decoration-color: currentColor; }
+.archive .article-card-tags .tag { padding: .28rem .65rem; border-radius: 5px; }
+.archive .tag[aria-pressed="true"] {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--color-accent) 22%, transparent);
+  border-color: var(--color-accent);
+}
+@media (pointer: coarse) {
+  .archive .article-card button { min-height: 40px; }
+}
 .article-match-heading {
   display: block;
   width: fit-content;
@@ -112,7 +147,7 @@
 .archive-matches .article-card-excerpt { display: block; overflow: visible; }
 
 .archive-results:is(.archive-compact, .archive-timeline) .article-card {
-  padding: 0;
+  padding: 1rem 0;
   border: none;
   background: none;
   box-shadow: none;
@@ -120,8 +155,7 @@
 }
 
 .archive-compact { border-top: 1px solid var(--bg-tertiary); }
-.archive-compact .article-card-link { border-bottom: 1px solid var(--bg-tertiary); }
-.archive-results:not(.archive-card) .article-card-link { padding-block: 1rem; }
+.archive-results.archive-compact .article-card { border-bottom: 1px solid var(--bg-tertiary); }
 .archive-results:not(.archive-card) .article-card-title { margin-bottom: .45rem; font-size: 1.1rem; }
 .archive-results:not(.archive-card) .article-card-link:hover .article-card-title {
   text-decoration: underline;
@@ -163,6 +197,14 @@
   .archive-grid { grid-template-columns: minmax(0, 1fr); }
   .archive-sidebar { display: none; }
   .archive-heading .archive-filter-trigger { display: inline-flex; }
+  .archive-filter-count {
+    min-width: 1.15rem;
+    padding: .12rem .25rem;
+    font-size: .75rem;
+    border-radius: 1rem;
+    color: var(--color-white);
+    background: var(--color-gray-900);
+  }
   .archive-drawer {
     margin: 0 0 0 auto;
     padding: 0;
@@ -173,12 +215,63 @@
     max-width: none;
     max-height: 100%;
     height: 100dvh;
-    overflow-y: auto;
-    overscroll-behavior: contain;
+    overflow: hidden;
   }
   .archive-drawer::backdrop { background: rgb(0 0 0 / 46%); }
-  .archive-drawer .sidebar { min-height: 100%; padding: 0 1rem; }
-  .archive-drawer .sidebar-action { padding: .5rem; }
+  .archive-drawer-body {
+    height: 100%;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  .archive-drawer-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid var(--bg-tertiary);
+    padding: calc(.45rem + env(safe-area-inset-top, 0px)) .5rem .45rem 1rem;
+  }
+  .archive-drawer-head h2 { font-size: 1.1rem; margin: 0; }
+  .archive-drawer-head button {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: none;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+  }
+  .archive-drawer .sidebar {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: none;
+    gap: .65rem;
+    padding-bottom: 1.5rem;
+  }
+  .archive-drawer .sidebar-section + .sidebar-section { padding-top: .55rem; }
+  .archive-drawer-actions {
+    display: grid;
+    grid-template-columns: 1fr 1.7fr;
+    gap: .75rem;
+    padding: .8rem 1rem calc(.8rem + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--bg-tertiary);
+  }
+  .archive-drawer-actions button {
+    min-height: 44px;
+    border: 1px solid var(--color-gray-200);
+    background: var(--bg-primary);
+    border-radius: 6px;
+    color: var(--text-primary);
+    font-size: .9rem;
+    cursor: pointer;
+  }
+  .archive-drawer-actions button:last-child {
+    color: var(--color-white);
+    background: var(--color-gray-900);
+    border-color: var(--color-gray-900);
+  }
+  .archive-drawer-actions button:disabled { opacity: .45; cursor: default; }
   .archive-heading button, .archive-tools button,
   .archive-library button, .archive-filters button { min-height: 44px; }
 }

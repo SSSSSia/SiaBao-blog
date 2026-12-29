@@ -55,7 +55,7 @@ it.each(['/articles', '/search'])('%s 的旧链接走同一全文查询，保留
   const router = openList(path + '?q=parquet&category=data-engineering&tag=c%2B%2B')
   const result = await screen.findByRole('article')
   expect(articleApi.search).toHaveBeenCalledWith(expect.objectContaining({
-    q: 'parquet', status: 'published', category: 'Data Engineering', tags: 'C++',
+    q: 'parquet', status: 'published',
   }))
   expect(within(result).getByText('Parquet', { selector: 'mark' })).toBeInTheDocument()
   expect(result).toHaveTextContent('<img src=x onerror=alert(1)>')
@@ -143,4 +143,101 @@ it('网络错误可重试，换词后旧响应不会覆盖新结果', async () =
   await screen.findByText('笔记 3')
   await act(async () => resolve({ articles: [posts[0]], total: 1 }))
   expect(titles()).toEqual(['笔记 3'])
+})
+
+const examples = [
+  { ...posts[0], category: 'RAG', tags: ['RAG'] },
+  { ...posts[1], category: 'HippoRAG', tags: ['RAG', 'Knowledge Graph'] },
+  { ...posts[2], category: 'HippoRAG', tags: ['RAG', 'Graph'] },
+  { ...posts[3], category: 'Rust', tags: ['编程'] },
+]
+
+it('关键词结果、侧栏和卡片使用同一批数据，切换条件不会重搜，卡片上的分类和标签独立可点', async () => {
+  articleApi.getList.mockResolvedValue({ articles: examples })
+  articleApi.search.mockResolvedValue({ articles: examples.slice(0, 3) })
+  const router = openList('/search?q=检索&sort=liked')
+  const first = (await screen.findByText('笔记 1')).closest('article')
+  expect(screen.queryByLabelText('筛选分类 Rust')).toBeNull()
+  expect(screen.getByLabelText('筛选标签 RAG')).toHaveTextContent('3')
+  const chip = within(first).getByRole('button', { name: '按标签 Knowledge Graph 筛选' })
+  expect(chip.closest('a')).toBeNull()
+  fireEvent.click(chip)
+  expect(params(router)).toEqual({ q: '检索', sort: 'liked', tag: 'knowledge-graph' })
+  expect(titles()).toEqual(['笔记 1'])
+  expect(screen.queryByLabelText('筛选分类 RAG')).toBeNull()
+  fireEvent.click(within(first).getByRole('button', { name: '按分类 HippoRAG 筛选' }))
+  expect(params(router).category).toBe('hipporag')
+  fireEvent.click(screen.getByLabelText('移除标签筛选'))
+  expect(titles()).toHaveLength(2)
+  expect(screen.getByLabelText('筛选标签 RAG')).toHaveTextContent('2')
+  expect(articleApi.search).toHaveBeenCalledTimes(1)
+  expect(articleApi.getList).toHaveBeenCalledTimes(1)
+})
+
+it('抽屉按草稿预览结果数，关闭不生效，重置也要应用才改变 URL', async () => {
+  articleApi.getList.mockResolvedValue({ articles: examples })
+  const router = openList('/articles?tag=rag&sort=liked')
+  await screen.findByText('笔记 1')
+  const open = () => {
+    fireEvent.click(screen.getByText('筛选', { selector: 'button' }))
+    return within(screen.getByRole('dialog'))
+  }
+  let drawer = open()
+  fireEvent.click(drawer.getByText('查看 3 篇文章'))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(params(router)).toEqual({ tag: 'rag', sort: 'liked' })
+  drawer = open()
+  fireEvent.click(drawer.getByLabelText('筛选分类 HippoRAG'))
+  expect(drawer.getByText('查看 2 篇文章')).toBeEnabled()
+  expect(params(router).category).toBeUndefined()
+  fireEvent.click(drawer.getByLabelText('关闭筛选面板'))
+  expect(params(router)).toEqual({ tag: 'rag', sort: 'liked' })
+  drawer = open()
+  fireEvent.click(drawer.getByLabelText('筛选分类 HippoRAG'))
+  fireEvent.click(drawer.getByText('查看 2 篇文章'))
+  expect(params(router)).toEqual({ category: 'hipporag', tag: 'rag', sort: 'liked' })
+  drawer = open()
+  fireEvent.click(drawer.getByText('重置'))
+  expect(params(router).tag).toBe('rag')
+  fireEvent.click(drawer.getByText('查看 4 篇文章'))
+  expect(params(router)).toEqual({ sort: 'liked' })
+  expect(titles()).toHaveLength(4)
+})
+
+it('组合无结果和已失效链接仍能逐项移除，保留其他筛选', async () => {
+  articleApi.getList.mockResolvedValue({ articles: examples })
+  const router = openList('/articles?category=old&tag=rag&view=compact')
+  await screen.findByText('未找到相关文章')
+  fireEvent.click(screen.getByLabelText('清除分类'))
+  expect(params(router)).toEqual({ tag: 'rag', view: 'compact' })
+  expect(titles()).toHaveLength(3)
+})
+
+it('在列表中段点分类和标签，再后退时恢复筛选前的位置', async () => {
+  articleApi.getList.mockResolvedValue({ articles: examples })
+  const router = openList('/articles')
+  await screen.findByText('笔记 1')
+  vi.stubGlobal('scrollY', 550)
+  window.scrollTo.mockImplementation(({ top }) => { window.scrollY = top })
+  fireEvent.click(screen.getByLabelText('筛选标签 RAG'))
+  expect(window.scrollY).toBe(0)
+  vi.stubGlobal('scrollY', 180)
+  fireEvent.click(screen.getByLabelText('筛选分类 HippoRAG'))
+  expect(window.scrollY).toBe(0)
+  await act(() => router.navigate(-1))
+  expect(window.scrollY).toBe(180)
+  await act(() => router.navigate(-1))
+  expect(window.scrollY).toBe(550)
+})
+
+it('键盘关闭筛选面板时焦点回到打开它的按钮', async () => {
+  openList('/articles')
+  await screen.findByText('笔记 1')
+  const trigger = screen.getByText('筛选', { selector: 'button' })
+  trigger.focus()
+  fireEvent.click(trigger)
+  const close = screen.getByLabelText('关闭筛选面板')
+  close.focus()
+  fireEvent.click(close)
+  expect(trigger).toHaveFocus()
 })
