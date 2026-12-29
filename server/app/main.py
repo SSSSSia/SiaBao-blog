@@ -1,6 +1,6 @@
-# -*- coding: utf-8 -*-
 """FastAPI application entry point."""
 import logging
+import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -8,7 +8,17 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from app.api import articles, auth, comments, explore, health, publication, series, site_config, upload
+from app.api import (
+    articles,
+    auth,
+    comments,
+    explore,
+    health,
+    publication,
+    series,
+    site_config,
+    upload,
+)
 from app.core.config import get_settings
 from app.core.exceptions import register_exception_handlers
 
@@ -31,7 +41,7 @@ async def lifespan(app: FastAPI):
     print("Starting My Blog Server...")
     import asyncio
 
-    from app.services import github_trending_service
+    from app.services import github_trending_service, operations
     from app.services.publication import refresh_publication
 
     await refresh_publication()
@@ -59,8 +69,14 @@ async def lifespan(app: FastAPI):
         refresh_task = asyncio.create_task(_refresh_loop())
         app.state.explore_refresh_task = refresh_task
 
+    check_task = None
+    if os.getenv("BLOG_MONITOR_ENABLED") == "1":
+        check_task = asyncio.create_task(operations.monitor.run())
     yield
     # Shutdown
+    if check_task is not None:
+        check_task.cancel()
+        await asyncio.gather(check_task, return_exceptions=True)
     if refresh_task is not None:
         refresh_task.cancel()
     print("Shutting down My Blog Server...")

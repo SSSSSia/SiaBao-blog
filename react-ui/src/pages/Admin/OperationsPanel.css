@@ -1,0 +1,62 @@
+.ops {
+  margin-top: var(--space-5);
+  padding: 12px 22px;
+  background: var(--bg-primary);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--bg-tertiary);
+  font-size: .86rem;
+  color: var(--text-primary);
+}
+.ops-heading, .ops button, .ops-list li { display: flex; align-items: center; gap: 10px; }
+.ops button { color: inherit; font-size: inherit; text-align: left; background: none; border: 0; cursor: pointer; }
+.ops .ops-expand { padding: 6px 0; min-height: 40px; }
+.ops .ops-expand:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.ops-issues { margin-left: 10px; font-size: .8rem; color: var(--text-secondary); }
+.ops-heading time, .ops-note, .ops-list p { font-size: .76rem; margin: 0; color: #626475; }
+.ops-heading time { margin-left: auto; white-space: nowrap; }
+.ops-expand[aria-expanded=true] .ops-arrow { transform: rotate(180deg); }
+.ops .ops-recheck {
+  padding: 7px 10px;
+  gap: 5px;
+  border: 1px solid #e0e1e8;
+  background: #fafafd;
+  font-size: .78rem;
+  white-space: nowrap;
+  min-height: 36px;
+  border-radius: 6px;
+}
+.ops .ops-recheck:hover { background: #f2f2f8; }
+.ops .ops-recheck:disabled { opacity: .65; cursor: progress; }
+.ops .ops-recheck:last-child { margin-left: auto; }
+.ops time + .ops-recheck:last-child { margin-left: 0; }
+.ops svg { flex-shrink: 0; }
+.ops-ok { color: #237358; }
+.ops-warning { color: #98600d; }
+.ops-error { color: #b44246; }
+.ops-unknown, .ops-arrow { color: #6a6c77; }
+.ops-list {
+  border-top: 1px solid var(--bg-tertiary);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 18px;
+  list-style: none;
+  padding: 18px 0;
+  margin: 10px 0 0;
+}
+.ops-list li { align-items: flex-start; }
+.ops-list .ops-icon { margin-top: 2px; }
+.ops-list p { margin-top: 3px; text-wrap: pretty; }
+.ops-note { margin-bottom: 4px; }
+@media (min-width: 1200px) {
+  .ops-list { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .ops-list li:last-child { grid-column: span 2; }
+}
+@media (max-width: 768px) {
+  .ops { margin-top: 14px; padding: 10px 14px; }
+  .ops-heading { flex-wrap: wrap; gap: 6px; }
+  .ops-heading time { order: 3; width: 100%; padding-left: 23px; font-size: .71rem; }
+  .ops .ops-expand { flex: 1; gap: 6px; }
+  .ops-issues { display: block; margin: 0; font-size: .74rem; }
+  .ops .ops-recheck { padding: 6px 8px; min-height: 40px; }
+  .ops-list { gap: 14px; }
+}

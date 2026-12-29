@@ -49,6 +49,7 @@ services:
       - DEBUG=false
       - BLOG_METRICS_DIR=/app/metrics
       - BLOG_BACKUP_STATUS=/run/siabao/backup.json
+      - BLOG_MONITOR_ENABLED=1
 
   # Nginx 反向代理
   nginx:

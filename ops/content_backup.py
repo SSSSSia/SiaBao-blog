@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
@@ -78,8 +79,15 @@ def read_content(root):
         posts = {p.stem for p in (data / "posts").glob("*.md") if p.is_file()}
         if not isinstance(index, dict) or set(index) != posts:
             raise Problem("content")
-        if any(not isinstance(row, dict) or row.get("id", key) != key for key, row in index.items()):
-            raise Problem("content")
+        for key, row in index.items():
+            if not isinstance(row, dict) or row.get("id") != key or not isinstance(row.get("title"), str):
+                raise Problem("content")
+            if row.get("status") == "published":
+                # 恢复后预渲染和站点地图都需要合法日期。兼容旧版 Python 的 UTC 写法。
+                for value in (row.get("published_at") or row.get("created_at"), row.get("updated_at")):
+                    if not isinstance(value, str):
+                        raise Problem("content")
+                    datetime.fromisoformat(value.replace("Z", "+00:00"))
     except (ValueError, OSError) as exc:
         raise Problem("content") from exc
     return files
@@ -117,6 +125,18 @@ def changes(root):
     return sorted(new | (changed & tracked))
 
 
+def category(name):
+    if name in {"server/data/views.json", "server/data/likes.json"}:
+        return "counters"
+    if name.startswith(("server/public/", "server/data/uploads/", "server/data/media-trash/")):
+        return "media"
+    if name.startswith("server/data/comments"):
+        return "comments"
+    if name in {"server/data/site_config.json", "server/data/series.json"}:
+        return "settings"
+    return "posts"
+
+
 def clean_history(root, tip):
     git(root, "merge-base", "--is-ancestor", tip, "HEAD", reason="diverged")
     unpushed = names(root, "log", "--no-renames", "--name-only", "--format=", "-z", tip + "..HEAD")
@@ -150,7 +170,9 @@ def perform(root, branch, upload, state):
         raise Problem("mismatch")
     state["commit_at"] = datetime.fromtimestamp(int(git(root, "show", "-s", "--format=%ct", head)),
                                                 timezone.utc).isoformat()
-    if changes(root) or git(root, "rev-parse", "HEAD") != head:
+    changed = changes(root)
+    state["pending"] = dict(Counter(category(name) for name in changed))
+    if changed or git(root, "rev-parse", "HEAD") != head:
         raise Problem("changes")
     state["last_verified_at"] = current_time()
     if upload:
@@ -202,6 +224,7 @@ def backup(root, branch, status, upload):
     for attempt in range(1, ATTEMPTS + 1):
         state["attempts"] = attempt
         try:
+            state.pop("pending", None)
             perform(root, branch, upload, state)
             state.update(state="verified", reason="ok")
             break
@@ -224,6 +247,8 @@ def backup(root, branch, status, upload):
         if temp.exists():
             temp.unlink()
     print(f"Content {mode}: {state['state']} ({state['reason']}), attempts={state['attempts']}")
+    if state.get("pending"):
+        print("Pending categories:", ", ".join(sorted(state["pending"])))
     return 0 if state["state"] == "verified" else 1
 
 

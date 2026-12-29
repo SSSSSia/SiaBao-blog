@@ -3,6 +3,7 @@ import './Dashboard.css'
 import { statisticsApi } from '../../api/statistics'
 import Heatmap from './Heatmap'
 import AudiencePanel from './AudiencePanel'
+import OperationsPanel from './OperationsPanel'
 
 const EMPTY_STATS = {
   totalArticles: 0,
@@ -149,6 +150,7 @@ function Dashboard() {
         </div>
       </div>
 
+      <OperationsPanel />
       <AudiencePanel />
 
       {!heatmapLoading && (

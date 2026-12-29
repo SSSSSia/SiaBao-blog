@@ -159,3 +159,12 @@ jobs:
             if ! python3 ops/content_backup.py verify /root/blog/sia-blog-content; then
               echo "Content backup needs attention. See the admin dashboard."
             fi
+            if ! docker compose --env-file server/.env -f docker-compose.prod.yml exec -T backend python -m app.services.operations; then
+              echo "Server diagnostics unavailable"
+            fi
+
+      - name: Check public site from outside the production server
+        run: |
+          if ! python server/app/services/public_checks.py; then
+            echo "::warning::公网内容检查未通过，请复查域名、证书和入口资源"
+          fi

@@ -10,6 +10,7 @@ const API_BASE = '/api/articles';
  * 统计 API
  */
 export const statisticsApi = {
+  getOperations: (refresh = false) => get('/api/operations/status', { refresh: refresh ? 1 : 0 }, {}, 15000),
   getActivity: (days) => get(`${API_BASE}/activity?days=${days}`),
 
   /**

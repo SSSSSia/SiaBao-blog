@@ -95,7 +95,8 @@ cat ~/.ssh/github_actions_deploy
 3. Actions 把 Git bundle 和同次构建的 `dist` 上传至独立的 `.git/siabao-<运行号>-<尝试次数>/`。服务器校验提交和入口脚本，拒绝过期提交或有未提交改动的代码工作树。私有文章、上传内容和 `server/.env` 保持在版本控制之外。
 4. [切换脚本](ops/activate.sh) 按运行中容器的真实镜像 ID 打标签，先构建再切换。前端额外携带上一版哈希资源。构建失败保留旧容器。切换后检查网关、后端、站点地图、前端入口与脚本，失败会复原上版工作树与资源，使用已保存的镜像启动并复查。回滚成功也会保留失败的发布状态，避免把候选版本误判为成功。
 5. 成功后 `.git/siabao-previous/` 包含上一版提交号、静态产物和镜像覆盖配置。首次部署没有旧服务，无法回到更早版本。主机断电或回滚复检失败时，先保留本次运行目录，核对 `prior/commit`、`prior/rollback.yml`、`react-ui/dist` 和容器状态后再处理。切换不回退持久数据或数据库。
-6. 发布完成后只读[核验内容备份](AUTO_BACKUP_TO_GITHUB.md)。核验失败与应用发布失败分开报告。
+6. 发布完成后只读[核验内容备份](AUTO_BACKUP_TO_GITHUB.md)。在生产容器和 GitHub 运行器分别检查公网。检查信息仅写入任务日志，备份告警和外网异常与容器健康检查分开报告。
+7. 后台仪表盘可展开运行状态。生产 Compose 开启 `BLOG_MONITOR_ENABLED=1`，启动 30 秒后和每隔 15 分钟主动检查。重新检查会复测站点和磁盘并重读备份回执。证书剩余 21 天内提示，7 天内标为异常。磁盘占用达到 85% 或剩余不足 1 GiB 时提示，达到 95% 或不足 256 MiB 时标为异常。备份未接入、远端与本地不一致、核验超过 36 小时均会提醒。
 
 公开文章页通过两种 Nginx 配置中的专用路由到达后端。部署后从公网核对[站点地图](https://www.siabao.top/sitemap.xml) 和 [robots.txt](https://www.siabao.top/robots.txt)。从 `/api/articles?status=published` 选择一篇，分别打开 `public_path` 和 `/articles/<id>`，两者应显示同一篇文章。停用 JavaScript 后，查看源代码仍能读到标题、正文和规范地址。不存在的文章应返回 HTTP 404。
 

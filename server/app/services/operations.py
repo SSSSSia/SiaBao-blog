@@ -1,0 +1,148 @@
+"""后台运行监测。仅从站点配置和本机挂载读取目标，不接受用户提供的地址。"""
+import asyncio
+import json
+import logging
+import os
+import shutil
+import time
+from datetime import UTC, datetime, timedelta, timezone
+from pathlib import Path
+
+from app.services import file_repository as repo
+from app.services.article_page import site_url
+from app.services.public_checks import check, inspect_site
+
+logger = logging.getLogger(__name__)
+INTERVAL = 15 * 60
+ZONE = timezone(timedelta(hours=8))
+
+
+def disk_status():
+    try:
+        paths = [repo.DATA_DIR, repo.DATA_DIR.parent / "public"]
+        if metrics := os.getenv("BLOG_METRICS_DIR"):
+            paths.append(Path(metrics))
+        usage = [shutil.disk_usage(path) for path in paths if path == repo.DATA_DIR or path.is_dir()]
+        space = min(usage, key=lambda item: min(item.free / item.total, item.free / (10 * 2**30)))
+        free = space.free / 2**30
+        used = (1 - space.free / space.total) * 100
+        state = "error" if used >= 95 or free < 0.25 else "warning" if used >= 85 or free < 1 else "ok"
+        return check("disk", state, f"已使用 {used:.1f}%，剩余 {free:.1f} GB")
+    except (OSError, ZeroDivisionError, ValueError):
+        return check("disk", "error", "无法读取存储空间")
+
+
+def _timestamp(value):
+    moment = datetime.fromisoformat(value)
+    if moment.tzinfo is None or moment > datetime.now(UTC) + timedelta(minutes=5):
+        raise ValueError("time")
+    return moment
+
+
+def backup_status():
+    path = os.getenv("BLOG_BACKUP_STATUS")
+    if not path or not Path(path).is_file():
+        return check("backup", "unknown", "尚无核验回执，无法确认最近一次备份")
+    try:
+        raw = json.loads(Path(path).read_text("utf-8"))
+        now = datetime.now(UTC)
+        checked = _timestamp(raw["checked_at"])
+        previous = raw.get("last_verified_at")
+        suffix = f" · 上次通过 {_timestamp(previous).astimezone(ZONE):%m-%d %H:%M}" if previous else ""
+        if raw["state"] == "failed":
+            reason = {
+                "repository": "未识别到私有内容仓库",
+                "remote": "无法读取备份远端",
+                "push": "重试后仍无法推送",
+                "scope": "存在备份范围外的文件",
+                "ignored": "部分内容被 Git 忽略",
+                "diverged": "远端分支与服务器不一致",
+                "content": "内容文件或索引异常",
+                "branch": "备份分支不匹配",
+            }.get(raw.get("reason"), "远端核验失败")
+            return check("backup", "error", reason + suffix)
+        if raw["state"] == "pending":
+            reason = "有提交尚未推送" if raw.get("reason") == "unpushed" else "有待备份的本地变更"
+            labels = {"posts": "文章与版本", "media": "图片", "settings": "站点与专栏",
+                      "comments": "评论", "counters": "浏览与点赞"}
+            pending = raw.get("pending", {})
+            groups = [name for key, name in labels.items() if pending.get(key)]
+            if groups:
+                reason = "待备份 · " + "、".join(groups)
+            return check("backup", "warning", reason + f" · {checked.astimezone(ZONE):%m-%d %H:%M} 核验" + suffix)
+        if raw["state"] != "verified" or not previous:
+            raise ValueError("state")
+        latest = _timestamp(previous)
+        if now - min(checked, latest) > timedelta(hours=36):
+            return check("backup", "warning", "超过 36 小时未核验" + suffix)
+        if raw.get("last_backup_at"):
+            backup = _timestamp(raw["last_backup_at"])
+            if now - backup > timedelta(hours=36):
+                return check("backup", "warning", f"远端一致，上次备份任务完成于 {backup.astimezone(ZONE):%m-%d %H:%M}")
+        if raw.get("mode") == "verify" and not raw.get("last_backup_at"):
+            return check("backup", "warning", "远端提交一致，尚无备份任务回执" + suffix)
+        return check("backup", "ok", f"远端一致 · {latest.astimezone(ZONE):%m-%d %H:%M} 已核验")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError):
+        return check("backup", "error", "备份回执损坏或时间异常")
+
+
+async def run_checks():
+    index_failed = False
+    try:
+        async with repo._index_lock:
+            # 稳定选择一篇有正文的公开文章。下线后自动换用其他文章。
+            public = repo.public_index()
+            known = min(public, key=lambda k: (str(public[k].get("created_at") or ""), k), default=None)
+    except (repo.ArticleIndexError, OSError, TypeError):
+        known = None
+        index_failed = True
+    try:
+        online = await inspect_site(site_url(), known)
+    except (OSError, ValueError):
+        online = [check(key, "unknown", "无法读取站点配置或启动检测") for key in (
+            "https", "script", "articles", "article", "certificate",
+        )]
+    if index_failed:
+        online = [check("articles", "error", "服务器文章索引异常，请检查并恢复")
+                  if row["key"] == "articles" else row for row in online]
+    return [*online, disk_status(), backup_status()]
+
+
+class Monitor:
+    def __init__(self):
+        self.lock = asyncio.Lock()
+        self.updated = 0.0
+        self.snapshot = None
+
+    async def read(self, refresh=False):
+        started = time.monotonic()
+        async with self.lock:
+            if self.snapshot and (started < self.updated or (not refresh and started - self.updated < INTERVAL)):
+                return self.snapshot
+            checks = await run_checks()
+            failed = {row["key"] for row in (self.snapshot or {}).get("checks", []) if row["state"] != "ok"}
+            self.snapshot = {
+                "checked_at": datetime.now(UTC).isoformat(),
+                "checks": checks,
+                "recovered": [row["key"] for row in checks if row["state"] == "ok" and row["key"] in failed],
+            }
+            self.updated = time.monotonic()
+            return self.snapshot
+
+    async def run(self):
+        # 等待容器和网关就绪，检查失败不能影响应用启动和公开健康端点。
+        await asyncio.sleep(30)
+        while True:
+            try:
+                await self.read()
+            except (OSError, ValueError, RuntimeError, TypeError, KeyError):
+                logger.warning("站点运行检查未完成")
+            await asyncio.sleep(INTERVAL)
+
+
+monitor = Monitor()
+
+if __name__ == "__main__":
+    # 发布日志只写检查项与状态，不输出文章、目录或备份的内部信息。
+    for item in asyncio.run(run_checks()):
+        print("Server check", item["key"], item["state"])
