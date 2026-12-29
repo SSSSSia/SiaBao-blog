@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import dayjs from 'dayjs'
 import { articleApi } from '../../api/articles'
+import { createCatalog, nameOf } from '../../utils/articleCatalog'
 
 // 列表、侧栏和排序共用一份公开元数据。搜索接口返回的统计量是占位值。
 async function getPublished(query, cancelled) {
@@ -13,29 +14,6 @@ async function getPublished(query, cancelled) {
     if (!articles.length || !(items.length < total)) break
   }
   return items.filter(item => item.status !== 'draft')
-}
-
-const nameOf = value => typeof value === 'string' ? value : value?.name
-
-function createCatalog(articles) {
-  const categories = new Map()
-  const tags = new Map()
-  const stats = new Map()
-  function add(group, value) {
-    const name = nameOf(value)
-    if (!name) return
-    if (!group.has(name)) {
-      const slug = value.slug || name.toLowerCase().trim().replace(/\s+/g, '-')
-      group.set(name, { id: name, name, slug, count: 0 })
-    }
-    group.get(name).count++
-  }
-  for (const item of articles) {
-    add(categories, item.category)
-    item.tags?.forEach(tag => add(tags, tag))
-    stats.set(item.id, item.stats)
-  }
-  return { articles, categories: [...categories.values()], tags: [...tags.values()], stats }
 }
 
 function findFilter(values, key) {

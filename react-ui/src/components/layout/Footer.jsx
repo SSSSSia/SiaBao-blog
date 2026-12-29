@@ -4,7 +4,8 @@
  */
 
 import { Link } from 'react-router-dom'
-import { Github } from 'lucide-react'
+import { Github, Monitor } from 'lucide-react'
+import { useTheme } from '../../hooks/useTheme'
 import './Footer.css'
 
 function GiteeIcon({ size = 20 }) {
@@ -19,6 +20,7 @@ function GiteeIcon({ size = 20 }) {
 }
 
 export default function Footer() {
+  const { preference, setPreference } = useTheme()
   const currentYear = new Date().getFullYear()
 
   return (
@@ -84,6 +86,12 @@ export default function Footer() {
           <p className='footer-copyright'>
             © {currentYear} SiaBao . All rights reserved.
           </p>
+          {preference !== 'system' && (
+            <button type="button" className="footer-theme" title="恢复跟随系统配色"
+              onClick={() => setPreference('system')}>
+              <Monitor size={15} aria-hidden="true" />跟随系统
+            </button>
+          )}
         </div>
       </div>
     </footer>

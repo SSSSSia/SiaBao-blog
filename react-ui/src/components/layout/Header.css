@@ -152,95 +152,33 @@
     font-size: 0.9375rem;
   }
 }
-.header-tools, .header-search-button {
+
+.header-tools,
+.header-icon-button {
   display: flex;
   align-items: center;
   justify-content: center;
 }
-.header-tools { gap: .5rem; }
-.header-search-button {
-  height: 38px;
-  min-width: 38px;
-  border-radius: 8px;
-  border: 1px solid var(--bg-tertiary);
-  color: var(--text-secondary);
-  cursor: pointer;
-  padding: 0 .5rem 0 .75rem;
-  gap: .5rem;
-  background: var(--bg-secondary);
-  font-size: .875rem;
-}
-.header-search-button kbd {
-  border: 1px solid var(--bg-tertiary);
-  border-radius: 4px;
-  font-size: .75rem;
-  line-height: 1.5;
-  font-family: inherit;
-  padding: 0 .35rem;
-  margin-left: .625rem;
-  background: var(--bg-primary);
-}
-.header-theme .admin-select-trigger {
-  position: relative;
-  min-width: 0;
-  width: 6.875rem;
-  height: 2rem;
-  padding: 0 .625rem;
-  gap: .375rem;
-  font-size: .8125rem;
-}
-.header-theme .admin-select-caret { width: 7px; height: 7px; }
-.header-theme .admin-select-menu {
-  width: 7.5rem;
-  left: auto;
-  right: 0;
-  padding: .25rem;
-}
-.header-theme .admin-select-option {
-  display: flex;
-  align-items: center;
-  padding: .375rem .625rem;
-  min-height: 2rem;
-  font-size: .8125rem;
-}
-.theme-label {
-  display: inline-flex;
-  align-items: center;
-  gap: .375rem;
-  vertical-align: middle;
-  white-space: nowrap;
-}
-.header-search-button:hover {
+
+.header-icon-button {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
   color: var(--text-primary);
-  background: var(--bg-tertiary);
+  cursor: pointer;
 }
+
+.header-icon-button:hover { color: var(--focus-ring); }
+.header-icon-button:active { transform: scale(.92); }
+
 @media (min-width: 769px) {
-  .header-nav { margin-left: auto; margin-right: clamp(1.5rem, 4vw, 3.5rem); }
+  .header-nav { margin-left: auto; margin-right: .85rem; }
+  .header-tools { margin-right: -.75rem; }
 }
-@media (max-width: 980px) {
-  .header-theme .admin-select-trigger { width: 44px; padding: 0 6px; }
-  .header-theme .admin-select-trigger .theme-label span { display: none; }
-  .header-theme .admin-select-trigger .theme-label svg { width: 16px; height: 16px; }
-  .header-search-button kbd { display: none; }
-}
-@media (max-width: 768px), (pointer: coarse) {
-  /* 紧凑按钮保留 44px 高的触控区，边框外的上下留白也能点。 */
-  .header-theme .admin-select-trigger::before {
-    content: '';
-    position: absolute;
-    inset: -7px -1px;
-  }
-  .header-theme .admin-select-option { min-height: 44px; }
-}
+
 @media (max-width: 768px) {
-  .header-search-button span, .header-search-button kbd { display: none; }
-  .header-search-button {
-    height: 44px;
-    width: 44px;
-    padding: 0;
-    background: transparent;
-    border: none;
-  }
-  .header-tools { gap: 0; }
   .header-nav:not(.header-nav-open) { visibility: hidden; }
 }

@@ -88,6 +88,10 @@
   border-radius: 50%;
   background: var(--color-accent);
 }
+@media (min-width: 851px) {
+  .projects-work:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .projects-work:last-child:nth-child(odd) .projects-drawing { max-width: 116px; justify-self: end; }
+}
 @media (max-width: 850px) {
   .projects-grid { grid-template-columns: minmax(0, 1fr); }
   .projects-drawing { max-width: 110px; justify-self: center; }

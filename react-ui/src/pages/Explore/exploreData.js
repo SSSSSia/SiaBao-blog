@@ -4,7 +4,7 @@ import { conceptsFor } from './concepts'
 
 export function resolveView(params) {
   const view = params.get('view')
-  if (view === 'routes' || view === 'trends') return view
+  if (view === 'trends') return view
   // 兼容旧版 GitHub 和策展节点的分享链接。
   const target = params.get('focus') || params.get('select')
   return target && !/^(cat|tag|post):/.test(target) ? 'trends' : 'mine'
@@ -20,7 +20,7 @@ export function resolveNodeId(id, nodes) {
   return null
 }
 
-export async function publishedArticles() {
+async function publishedArticles() {
   const articles = []
   for (let page = 1; ; page++) {
     const data = await articleApi.getList({ status: 'published', page, pageSize: 1000 })
@@ -39,21 +39,6 @@ function groupByConcept(articles) {
     }
   }
   return [...groups.values()].sort((a, b) => b.articles.length - a.articles.length)
-}
-
-export function readingGroups(articles) {
-  const published = articles.filter(a => a.status === 'published')
-  const sorted = published.sort((a, b) =>
-    String(a.published_at || '').localeCompare(String(b.published_at || '')))
-  const seen = new Set()
-  const groups = groupByConcept(sorted).filter(group => {
-    const key = JSON.stringify(group.articles.map(a => a.id))
-    if (seen.has(key) || group.articles.length < 2) return false
-    seen.add(key)
-    return true
-  })
-  if (groups.length || !sorted.length) return groups
-  return [{ title: '按发布时间阅读', articles: sorted }]
 }
 
 function personalGraph(articles, technical) {

@@ -36,23 +36,6 @@ const projects = [
     ),
   },
   {
-    name: 'YesBoss',
-    category: '多智能体协作',
-    description: '通过飞书机器人分配任务，智能体负责规划步骤、并行执行，并在需要时交由人工审批。',
-    tags: ['Java', '飞书机器人', '人工审批'],
-    drawing: (
-      <>
-        <path d="M50 21v10H17v13M50 31h33v13M50 31v13M17 56v13h66V56M50 56v19" />
-        <rect x="39" y="7" width="22" height="16" rx="4" className="project-accent" />
-        {[17, 50, 83].map(x => (
-          <circle key={x} cx={x} cy="50" r="9" className="project-paper" />
-        ))}
-        <circle cx="50" cy="83" r="11" className="project-accent" />
-        <path d="m45 83 4 4 6-8" />
-      </>
-    ),
-  },
-  {
     name: 'SiaBao-blog',
     category: '个人博客',
     description: '你正在阅读的博客。用 Markdown 记录研究与实践，通过知识图谱串联文章、概念与论文。',

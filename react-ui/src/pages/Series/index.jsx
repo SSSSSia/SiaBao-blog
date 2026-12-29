@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, CalendarDays, Check, Circle, Route } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CalendarDays, Check, Circle, Orbit } from 'lucide-react'
 import Header from '../../components/layout/Header'
 import Footer from '../../components/layout/Footer'
 import Loading from '../../components/ui/Loading'
@@ -62,10 +62,10 @@ function EmptyDirectory() {
     <section className="series-empty">
       <div className="series-shelf" aria-hidden="true"><i /><i /><i /><i /></div>
       <h1>专栏筹备中</h1>
-      <p>专栏发布前，可以按时间浏览文章，或从感兴趣的主题开始阅读。</p>
+      <p>专栏发布前，可以按时间浏览文章，或在知识图谱里查找相关主题。</p>
       <div className="series-actions">
         <Link to="/articles?view=timeline" className="series-primary"><CalendarDays size={17} />文章时间轴</Link>
-        <Link to="/explore?view=routes" className="series-secondary"><Route size={17} />阅读路线</Link>
+        <Link to="/explore" className="series-secondary"><Orbit size={17} />知识图谱</Link>
       </div>
     </section>
   )

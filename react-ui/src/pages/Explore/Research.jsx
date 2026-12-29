@@ -1,5 +1,4 @@
 import { ArrowUpRight, BookOpen } from 'lucide-react'
-import { Link } from 'react-router-dom'
 
 const papers = [
   { name: 'GraphRAG', id: '2404.16130', approach: '构建实体图，按社区生成摘要', question: '整个语料库有哪些共同主题？' },
@@ -28,29 +27,19 @@ export function RelatedPapers({ node }) {
       <h4 className="constellation-panel-section-title"><BookOpen size={14} /> 相关论文</h4>
       <div className="research-papers">
         {matches.map(paper => <PaperLink key={paper.id} paper={paper} />)}
-        <Link to="/explore?view=routes#research">技术对照</Link>
       </div>
-    </section>
-  )
-}
-
-export function ResearchComparison() {
-  return (
-    <section id="research" className="research-comparison" aria-labelledby="research-heading">
-      <h2 id="research-heading">技术对照</h2>
-      <p>五种检索与推理方法，点击名称查看原始论文。</p>
-      <table>
-        <thead><tr><th scope="col">方法</th><th scope="col">核心思路</th><th scope="col">关注的问题</th></tr></thead>
-        <tbody>
+      <details className="research-comparison" key={node.id}>
+        <summary>技术对照</summary>
+        <dl>
           {papers.map(paper => (
-            <tr key={paper.id}>
-              <th scope="row"><PaperLink paper={paper} /></th>
-              <td>{paper.approach}</td>
-              <td>{paper.question}</td>
-            </tr>
+            <div key={paper.id}>
+              <dt>{matches.includes(paper) ? paper.name : <PaperLink paper={paper} />}</dt>
+              <dd>{paper.approach}</dd>
+              <dd>{paper.question}</dd>
+            </div>
           ))}
-        </tbody>
-      </table>
+        </dl>
+      </details>
     </section>
   )
 }

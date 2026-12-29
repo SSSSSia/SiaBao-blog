@@ -1,8 +1,7 @@
 import { Link, useLocation } from 'react-router-dom'
-import { Menu, Monitor, Moon, Search, Sun, X } from 'lucide-react'
+import { Menu, Moon, Search, Sun, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTheme } from '../../hooks/useTheme'
-import Select from '../ui/Select'
 import QuickSearch from './QuickSearch'
 import './Header.css'
 
@@ -15,17 +14,10 @@ const navLinks = [
   { path: '/about', label: '关于' },
 ]
 
-const themes = [['system', '跟随系统', Monitor], ['light', '浅色', Sun], ['dark', '深色', Moon]]
-  .map(option => {
-    const [value, name, Icon] = option
-    return {
-      value,
-      label: <span className="theme-label"><Icon size={14} aria-hidden="true" /><span>{name}</span></span>,
-    }
-  })
-
 export default function Header() {
-  const { preference, setPreference } = useTheme()
+  const { theme, setPreference } = useTheme()
+  const dark = theme === 'dark'
+  const themeAction = dark ? '切换到浅色模式' : '切换到深色模式'
   const location = useLocation()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -82,15 +74,17 @@ export default function Header() {
         </nav>
 
         <div className="header-tools">
-          <button type="button" ref={searchButton} className="header-search-button"
+          <button type="button" ref={searchButton} className="header-icon-button"
             aria-label="全站搜索" title="全站搜索 (Ctrl / ⌘ + K)" aria-haspopup="dialog"
             aria-keyshortcuts="Control+k Meta+k" onClick={openSearch}>
-            <Search size={17} />
-            <span>搜索</span>
-            <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'}</kbd>
+            <Search size={18} strokeWidth={2.5} aria-hidden="true" />
           </button>
-          <Select className="header-theme" ariaLabel="阅读主题" value={preference}
-            options={themes} onChange={setPreference} />
+          <button type="button" className="header-icon-button" aria-label={themeAction} title={themeAction}
+            onClick={() => setPreference(dark ? 'light' : 'dark')}>
+            {dark
+              ? <Moon size={18} fill="currentColor" aria-hidden="true" />
+              : <Sun size={18} fill="currentColor" strokeWidth={2.5} aria-hidden="true" />}
+          </button>
           <button
             className='header-mobile-toggle'
             onClick={toggleMobileMenu}

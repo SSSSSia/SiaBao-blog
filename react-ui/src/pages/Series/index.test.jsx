@@ -39,11 +39,11 @@ it('列表只展示有公开内容的专栏，封面出错时回退，链接稳�
   expect(await screen.findByRole('heading', { level: 1, name: '图检索' })).toBeInTheDocument()
 })
 
-it('无已发布专栏时提供时间轴和阅读路线，保留草稿边界', async () => {
+it('无已发布专栏时提供时间轴和知识图谱，保留草稿边界', async () => {
   vi.spyOn(seriesApi, 'list').mockResolvedValue([])
   openSeries()
   expect(await screen.findByRole('link', { name: /时间轴/ })).toHaveAttribute('href', '/articles?view=timeline')
-  expect(screen.getByRole('link', { name: /阅读路线/ })).toHaveAttribute('href', '/explore?view=routes')
+  expect(screen.getByRole('link', { name: /知识图谱/ })).toHaveAttribute('href', '/explore')
   expect(screen.queryByText(/RAG/)).toBeNull()
 })
 

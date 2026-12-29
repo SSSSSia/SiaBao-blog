@@ -1,6 +1,6 @@
 import { articleApi } from '../../api/articles'
 import { exploreApi } from '../../api/explore'
-import { loadExploreGraph, resolveView, resolveNodeId, readingGroups } from './exploreData'
+import { loadExploreGraph, resolveView, resolveNodeId } from './exploreData'
 
 const current = { id: 'new', title: 'GraphRAG 查询', tags: ['GraphRAG', '新标签'], category: 'GraphRAG', status: 'published', published_at: '2025-03-01' }
 const older = { ...current, id: 'old', title: 'GraphRAG 索引', tags: ['GraphRAG'], published_at: '2025-01-01' }
@@ -55,12 +55,5 @@ it('旧链接和新视图明确分流', () => {
   expect(view('view=trends&select=tag%3Arag')).toBe('trends')
   expect(view('focus=cat%3AGraphRAG')).toBe('mine')
   expect(view('select=tag%3Arust')).toBe('mine')
-  expect(view('view=routes')).toBe('routes')
-})
-
-it('按共同主题从早到晚生成可读路线，过滤空分组和草稿', () => {
-  const [group] = readingGroups([current, older, draft])
-  expect(group.articles.map(a => a.id)).toEqual(['old', 'new'])
-  expect(group.title).toBe('GraphRAG')
-  expect(readingGroups([draft])).toHaveLength(0)
+  expect(view('view=routes')).toBe('mine')
 })

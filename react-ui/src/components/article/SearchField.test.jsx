@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import Header from '../layout/Header'
+import Footer from '../layout/Footer'
 import SearchField from './SearchField'
 import { articleApi } from '../../api/articles'
 import { rememberSearch, recentSearches, articleMatchPath } from '../../utils/searchHistory'
@@ -106,21 +107,21 @@ it('Cmd+K、Esc 恢复焦点，禁用存储后仍可跳转搜索结果', () => {
   expect(screen.getByText('/search?q=abc%26d')).toBeInTheDocument()
 })
 
-it('导航栏提供三种主题，使用偏好不改变搜索状态', () => {
-  render(<MemoryRouter><Header /></MemoryRouter>)
-  const theme = screen.getByRole('button', { name: '阅读主题' })
+it('搜索旁用单个图标直接切换颜色，页脚可恢复跟随系统', () => {
+  render(<MemoryRouter><Header /><Footer /></MemoryRouter>)
+  const theme = screen.getByRole('button', { name: '切换到深色模式' })
+  expect(theme).toHaveTextContent(/^$/)
+  expect(theme.querySelector('svg')).toBeInTheDocument()
+  expect(theme).not.toHaveAttribute('aria-haspopup')
+  expect(screen.getByRole('button', { name: '全站搜索' })).toHaveTextContent(/^$/)
   fireEvent.click(theme)
-  expect(screen.getByRole('listbox')).toHaveClass('admin-select-menu')
-  expect(screen.getAllByRole('option')).toHaveLength(3)
-  fireEvent.click(screen.getByRole('option', { name: '深色' }))
   expect(document.documentElement.dataset.theme).toBe('dark')
-  expect(theme).toHaveFocus()
-  fireEvent.click(theme)
-  expect(screen.getByRole('option', { name: '深色' })).toHaveAttribute('aria-selected', 'true')
-  fireEvent.click(screen.getByRole('option', { name: '浅色' }))
+  expect(localStorage.getItem('siabao-theme')).toBe('dark')
+  expect(screen.queryByRole('listbox')).toBeNull()
+  expect(screen.queryByRole('dialog')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '切换到浅色模式' }))
   expect(document.documentElement.dataset.theme).toBe('light')
-  fireEvent.click(theme)
-  fireEvent.click(screen.getByRole('option', { name: '跟随系统' }))
+  fireEvent.click(screen.getByRole('button', { name: '跟随系统' }))
   expect(localStorage.getItem('siabao-theme')).toBe('system')
 })
 
