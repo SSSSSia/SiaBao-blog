@@ -90,17 +90,15 @@ cat ~/.ssh/github_actions_deploy
 
 ## 部署流程说明
 
-GitHub Actions 部署流程执行以下步骤：
-
-1. **代码更新** - 使用 `git fetch + reset --hard` 确保与远程完全同步
-2. **环境检查** - 验证 `.env` 文件是否存在
-3. **服务重启** - 停止旧容器，构建并启动新容器
-4. **健康检查** - 验证 Nginx 和 Backend 服务是否正常运行
+1. GitHub Actions 检出本次提交，运行前端检查、前后端测试并构建前端。
+2. Actions 将该提交及其历史打成 Git bundle，通过 SSH 和 rsync 将包送到项目的 `.git/` 目录，同时同步 `react-ui/dist/`。服务器更新代码时无需连接 GitHub。多次发布按顺序执行，避免同时写入前端目录。
+3. 服务器校验 Git 包，确认提交号与本次工作流一致后才更新代码。包缺失、损坏或版本不一致时停止部署。更新会覆盖受 Git 跟踪的本地修改，请将私有文章、上传内容和 `server/.env` 保持在版本控制之外。
+4. 服务器检查前端产物和配置，构建镜像成功后才重启容器，随后检查 Nginx 和后端服务。
 
 ### 部署触发条件
 
-- **自动触发**：推送到 `main` 分支时自动执行
-- **手动触发**：在 GitHub Actions 页面点击 "Run workflow"
+- 推送代码到 `main` 时自动部署。仅修改根目录 Markdown 文件、`docs/`、`pic/` 或 `.github/` 下的文件时跳过自动部署。
+- 手动发布时，在 GitHub Actions 的「Deploy to Production」中点击「Run workflow」，选择 `main`。重跑旧任务会使用旧的提交号，发布最新版本请从 `main` 新建运行。
 
 ## 服务器初始设置
 

@@ -12,13 +12,23 @@ on:
       - '.github/**'
   workflow_dispatch:
 
+# 同一台服务器共用 dist 目录，前一次发布完成后再同步下一版。
+concurrency:
+  group: blog-production
+  cancel-in-progress: false
+
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       # ===== 1. 在 CI runner 上构建前端（7G 内存，远离小内存服务器）=====
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # 生成包含完整提交历史、无需服务器联网补充对象的 Git 包。
+          fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -65,7 +75,7 @@ jobs:
           fi
           echo "dist 文件数：$(find react-ui/dist -type f | wc -l)"
 
-      # ===== 2. 把 dist/ 用 rsync 同步到服务器（--delete 清掉旧 chunk）=====
+      # ===== 2. 通过同一条 SSH 通道发送已测试的提交与对应的前端产物 =====
       # 不再用 ssh-keyscan（它拿到不全的密钥类型时返回非 0，配合 set -e 会误杀部署）。
       # 改用 StrictHostKeyChecking=accept-new：首次连接自动记录指纹，之后指纹若变化
       # 仍会拒绝连接，既稳妥又抗瞬时网络抖动。
@@ -79,7 +89,7 @@ jobs:
           printf '%s\n' 'Host *' '  StrictHostKeyChecking accept-new' '  UserKnownHostsFile ~/.ssh/known_hosts' > ~/.ssh/config
           chmod 600 ~/.ssh/config
 
-      - name: Sync dist to server
+      - name: Sync Git bundle and dist to server
         env:
           SSH_PORT: ${{ secrets.SERVER_PORT }}
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
@@ -88,12 +98,16 @@ jobs:
         run: |
           PROJECT_DIR="${PROJECT_DIR:-/root/blog/SiaBao-blog}"
           SSH_PORT="${SSH_PORT:-22}"
+          BUNDLE="release-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.bundle"
+          git bundle create "$RUNNER_TEMP/$BUNDLE" HEAD
+          rsync -a -e "ssh -p ${SSH_PORT} -o StrictHostKeyChecking=accept-new" \
+            "$RUNNER_TEMP/$BUNDLE" "${SERVER_USER}@${SERVER_HOST}:${PROJECT_DIR}/.git/$BUNDLE"
           echo "同步 dist -> ${SERVER_USER}@${SERVER_HOST}:${PROJECT_DIR}/react-ui/dist/ (port ${SSH_PORT})"
           rsync -az --delete -e "ssh -p ${SSH_PORT} -o StrictHostKeyChecking=accept-new" \
             react-ui/dist/ \
             "${SERVER_USER}@${SERVER_HOST}:${PROJECT_DIR}/react-ui/dist/"
 
-      # ===== 3. SSH：拉代码（不含 dist）→ 构建镜像 → 起服务 → 健康检查 =====
+      # ===== 3. SSH：校验提交 → 构建镜像 → 起服务 → 健康检查 =====
       - name: Deploy to server via SSH
         uses: appleboy/ssh-action@v1.2.0
         with:
@@ -105,7 +119,7 @@ jobs:
           # passphrase: ${{ secrets.SSH_PASSPHRASE }}
           script_stop: false
           timeout: 15m
-          # 拉代码 + 构建后端镜像（pip install）+ 起服务，给足时间。
+          # 校验代码 + 构建后端镜像（pip install）+ 起服务，给足时间。
           command_timeout: 60m
           script: |
             set -e  # Exit immediately if a command exits with a non-zero status
@@ -127,24 +141,20 @@ jobs:
 
             cd "$PROJECT_DIR"
 
-            echo "Pulling latest code..."
-            # 使用 fetch + reset 确保与远程完全同步
-            # 云服务器上的代码不应该有本地修改
-            # 注意：不要用 `git clean -fd`，否则会删掉上一步 rsync 送来的 react-ui/dist/
-            # 云服务器到 GitHub 的连接偶尔会在传输中断开。拉取失败时保留正在运行的版本。
-            for attempt in 1 2 3; do
-              if git -c http.version=HTTP/1.1 -c http.lowSpeedLimit=1 -c http.lowSpeedTime=45 fetch origin main; then
-                break
-              fi
-              if [ "$attempt" -eq 3 ]; then
-                echo "❌ 拉取代码连续三次失败，停止本次部署"
-                exit 1
-              fi
-              echo "拉取失败，稍后重试（已尝试 $attempt 次）"
-              sleep "$((attempt * 5))"
-            done
-            git reset --hard origin/main
-            echo "✓ Code repository updated successfully"
+            # 服务器连接 GitHub 不稳定，从本次 Actions 上传的包读取已测试的提交。
+            bundle=".git/release-${{ github.run_id }}-${{ github.run_attempt }}.bundle"
+            expected="${{ github.sha }}"
+            trap 'rm -f -- "$bundle"' EXIT
+            git bundle verify "$bundle"
+            git fetch --no-tags "$bundle" HEAD
+            if [ "$(git rev-parse --verify 'FETCH_HEAD^{commit}')" != "$expected" ]; then
+              echo "提交与本次前端构建不一致，停止部署"
+              exit 1
+            fi
+            # 只同步版本控制内的文件，保留私有文章、.env 以及已上传的 dist。
+            git update-ref refs/remotes/origin/main "$expected"
+            git reset --hard "$expected"
+            echo "✓ Code repository updated to $expected"
 
             # 确认前端构建产物已就位（由上一步 rsync 同步）
             if [ ! -d "$PROJECT_DIR/react-ui/dist" ] || [ -z "$(ls -A "$PROJECT_DIR/react-ui/dist" 2>/dev/null)" ]; then
