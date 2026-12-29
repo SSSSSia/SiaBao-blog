@@ -168,3 +168,22 @@ async def test_corrupt_local_index_does_not_hide_disk_backup_or_homepage(monkeyp
     result = states(await operations.run_checks())
     assert result["articles"] == "error" and result["https"] == "ok"
     assert result["backup"] == "unknown" and "disk" in result
+
+@pytest.mark.parametrize(("large_free", "small_total", "small_free", "expected"), [
+    (14.5, 5, 1.1, "warning"),
+    (4.9, 1, 0.4, "error"),
+    (30, 2, 0.24, "error"),
+])
+def test_disk_uses_highest_severity_across_volumes(
+    monkeypatch, tmp_path, large_free, small_total, small_free, expected,
+):
+    monkeypatch.delenv("BLOG_METRICS_DIR", raising=False)
+    monkeypatch.setattr(operations.repo, "DATA_DIR", tmp_path / "data")
+    (tmp_path / "public").mkdir()
+
+    def usage(path):
+        total, free = (100, large_free) if path.name == "data" else (small_total, small_free)
+        return SimpleNamespace(total=total * 2**30, free=free * 2**30)
+
+    monkeypatch.setattr(operations.shutil, "disk_usage", usage)
+    assert operations.disk_status()["state"] == expected

@@ -17,17 +17,23 @@ INTERVAL = 15 * 60
 ZONE = timezone(timedelta(hours=8))
 
 
+def _disk_risk(space):
+    # 大容量卷按占用率、小容量卷按可用空间都可能先触发告警，先比较级别再挑展示项。
+    free = space.free / 2**30
+    used = (1 - space.free / space.total) * 100
+    level = 2 if used >= 95 or free < 0.25 else 1 if used >= 85 or free < 1 else 0
+    return level, used, -free
+
+
 def disk_status():
     try:
         paths = [repo.DATA_DIR, repo.DATA_DIR.parent / "public"]
         if metrics := os.getenv("BLOG_METRICS_DIR"):
             paths.append(Path(metrics))
         usage = [shutil.disk_usage(path) for path in paths if path == repo.DATA_DIR or path.is_dir()]
-        space = min(usage, key=lambda item: min(item.free / item.total, item.free / (10 * 2**30)))
-        free = space.free / 2**30
-        used = (1 - space.free / space.total) * 100
-        state = "error" if used >= 95 or free < 0.25 else "warning" if used >= 85 or free < 1 else "ok"
-        return check("disk", state, f"已使用 {used:.1f}%，剩余 {free:.1f} GB")
+        level, used, negative_free = max(_disk_risk(space) for space in usage)
+        state = ("ok", "warning", "error")[level]
+        return check("disk", state, f"已使用 {used:.1f}%，剩余 {-negative_free:.1f} GiB")
     except (OSError, ZeroDivisionError, ValueError):
         return check("disk", "error", "无法读取存储空间")
 
@@ -56,6 +62,7 @@ def backup_status():
                 "push": "重试后仍无法推送",
                 "scope": "存在备份范围外的文件",
                 "ignored": "部分内容被 Git 忽略",
+                "staged": "内容仓库已有暂存的更改，自动提交已暂停",
                 "diverged": "远端分支与服务器不一致",
                 "content": "内容文件或索引异常",
                 "branch": "备份分支不匹配",

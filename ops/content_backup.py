@@ -56,6 +56,42 @@ def names(root, *args):
     return {item for item in git(root, *args).split("\0") if item}
 
 
+def require_strings(row, *fields):
+    if not isinstance(row, dict) or any(not isinstance(row.get(field), str) for field in fields):
+        raise Problem("content")
+
+
+def check_time(value):
+    # 生产主机可能使用早于 3.11 的 Python，需要兼容 UTC 尾缀。
+    if not isinstance(value, str):
+        raise Problem("content")
+    datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+def check_metadata(path, value):
+    """在没有 FastAPI 依赖的主机上核对读取文章、版本和专栏所必需的字段。"""
+    if len(path.parts) == 2 and path.parent.name == "history":
+        if not isinstance(value, list):
+            raise Problem("content")
+        for row in value:
+            require_strings(row, "id", "title", "kind", "content")
+            check_time(row.get("saved_at"))
+    elif len(path.parts) == 2 and path.parent.name == "revisions":
+        require_strings(value, "revision_id", "title", "content")
+        check_time(value.get("base_updated_at"))
+    elif path.as_posix() == "series.json":
+        require_strings(value, "version")
+        if not value["version"] or not isinstance(value.get("series"), list):
+            raise Problem("content")
+        for row in value["series"]:
+            require_strings(row, "title", "slug")
+            ids = row.get("article_ids")
+            if not isinstance(ids, list) or not all(isinstance(key, str) for key in ids):
+                raise Problem("content")
+    elif len(path.parts) == 1 and path.name in FILES and not isinstance(value, dict):
+        raise Problem("content")
+
+
 def read_content(root):
     data = root / "server/data"
     if not (data / "index.json").is_file() or not (root / "server/public").is_dir():
@@ -74,20 +110,20 @@ def read_content(root):
                     continue
                 files.add(name)
                 if name.startswith("server/data/") and file.suffix == ".json":
-                    json.loads(file.read_text("utf-8-sig"))
+                    check_metadata(file.relative_to(data), json.loads(file.read_text("utf-8-sig")))
         index = json.loads((data / "index.json").read_text("utf-8-sig"))
         posts = {p.stem for p in (data / "posts").glob("*.md") if p.is_file()}
         if not isinstance(index, dict) or set(index) != posts:
             raise Problem("content")
         for key, row in index.items():
-            if not isinstance(row, dict) or row.get("id") != key or not isinstance(row.get("title"), str):
+            require_strings(row, "id", "title", "slug")
+            if (row["id"] != key or not row["slug"] or not row["title"]
+                    or row.get("status", "draft") not in ("draft", "published")):
                 raise Problem("content")
-            if row.get("status") == "published":
-                # 恢复后预渲染和站点地图都需要合法日期。兼容旧版 Python 的 UTC 写法。
-                for value in (row.get("published_at") or row.get("created_at"), row.get("updated_at")):
-                    if not isinstance(value, str):
-                        raise Problem("content")
-                    datetime.fromisoformat(value.replace("Z", "+00:00"))
+            check_time(row.get("created_at"))
+            check_time(row.get("updated_at"))
+            if row.get("published_at") is not None:
+                check_time(row["published_at"])
     except (ValueError, OSError) as exc:
         raise Problem("content") from exc
     return files
@@ -122,7 +158,8 @@ def changes(root):
     if (live - tracked) - new:
         raise Problem("ignored")
     changed = names(root, "diff", "--no-renames", "--name-only", "-z", "HEAD", "--", *CONTENT)
-    return sorted(new | (changed & tracked))
+    # 暂存的删除操作已从 ls-files 消失，但文件仍在远端，不能判定为已同步。
+    return sorted(new | {path for path in changed if allowed(path)})
 
 
 def category(name):
@@ -148,10 +185,10 @@ def perform(root, branch, upload, state):
     check_branch(root, branch)
     tip = remote_tip(root, branch)
     clean_history(root, tip)
+    if upload and git(root, "diff", "--cached", "--name-only"):
+        raise Problem("staged")
     files = changes(root)
     if upload and files:
-        if git(root, "diff", "--cached", "--name-only"):
-            raise Problem("staged")
         for i in range(0, len(files), 80):
             git(root, "--literal-pathspecs", "add", "-A", "--", *files[i:i + 80])
         if any(not allowed(p) for p in names(root, "diff", "--cached", "--name-only", "-z")):
@@ -231,8 +268,7 @@ def backup(root, branch, status, upload):
         except Problem as exc:
             reason = str(exc)
             state["reason"] = reason
-            if reason in {"changes", "unpushed"}:
-                state["state"] = "pending"
+            state["state"] = "pending" if reason in {"changes", "unpushed"} else "failed"
             if reason not in {"remote", "push", "mismatch", "changes"} or attempt == ATTEMPTS or (
                 not upload and reason == "changes"
             ):
