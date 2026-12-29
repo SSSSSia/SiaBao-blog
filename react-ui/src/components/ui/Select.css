@@ -1,0 +1,102 @@
+.admin-select {
+  position: relative;
+}
+
+.admin-select-trigger {
+  width: 100%;
+  min-width: 160px;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 0 var(--space-2);
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text-primary);
+  border: 1px solid var(--color-gray-200);
+  border-radius: var(--radius-sm);
+  background: linear-gradient(180deg, #ffffff 0%, #f8f8f8 100%);
+  cursor: pointer;
+  transition: var(--transition-base);
+}
+
+.admin-select-trigger:hover {
+  border-color: var(--color-gray-400);
+}
+
+.admin-select-trigger:focus {
+  outline: none;
+  border-color: var(--color-gray-600);
+  box-shadow: 0 0 0 3px rgba(26, 26, 26, 0.06);
+}
+
+.admin-select-caret {
+  width: 8px;
+  height: 8px;
+  border-right: 1.5px solid var(--color-gray-600);
+  border-bottom: 1.5px solid var(--color-gray-600);
+  /* 先位移再旋转，确保旋转时是以固定原点进行的 */
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform 0.2s ease;
+}
+
+.admin-select-caret-open {
+  /* 展开时翻转：顺着刚才的方向调整位移，确保原地自转 */
+  transform: translateY(2px) rotate(-135deg);
+}
+
+.admin-select-menu {
+  position: absolute;
+  z-index: 30;
+  max-height: min(50dvh, 340px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 100%;
+  padding: var(--space-1);
+  margin: 0;
+  list-style: none;
+  border: 1px solid var(--color-gray-200);
+  border-radius: var(--radius-sm);
+  background: #ffffff;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.08);
+}
+
+.admin-select-option {
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 0.875rem;
+  border-radius: var(--radius-sm);
+  padding: 0.5rem var(--space-2);
+  cursor: pointer;
+}
+
+.admin-select-option:hover {
+  background: var(--bg-secondary);
+}
+
+.admin-select-option-active {
+  background: var(--color-gray-900);
+  color: var(--color-white);
+}
+
+.admin-select-option-active:hover {
+  background: var(--color-gray-900);
+}
+
+.admin-select-option:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+[data-theme='dark']:not([data-admin]) .admin-select-trigger {
+  background: linear-gradient(180deg, var(--bg-secondary), var(--bg-primary));
+}
+[data-theme='dark']:not([data-admin]) .admin-select-menu {
+  background: var(--bg-primary);
+  box-shadow: 0 10px 24px rgba(0,0,0,.28);
+}

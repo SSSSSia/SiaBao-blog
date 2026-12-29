@@ -1,79 +1,78 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import './Select.css'
 
-/**
- * 通用后台下拉选择组件。
- *
- * 复用全局 .admin-select* CSS 类（见 ArticleManage.css / Settings.css），
- * 自带 open 状态与「点击外部关闭」逻辑，替代各页内联的
- * admin-select / setIsXxxOpen / xxxSelectRef 重复样板。
- *
- * @param {Object} props
- * @param {string|number} props.value         当前选中值
- * @param {{value:string|number,label:string}[]} props.options 选项
- * @param {(value:any)=>void} props.onChange   选中回调
- * @param {string} [props.placeholder]         无匹配项时的占位文本
- * @param {string} [props.ariaLabel]
- * @param {string} [props.className]           追加到根 .admin-select 上的类名
- */
-export default function Select({
-  value,
-  options,
-  onChange,
-  placeholder = '',
-  ariaLabel,
-  className = '',
-}) {
+// 站内统一单选列表，保留选项的原始值类型。
+export default function Select({ value, options, onChange, placeholder = '', ariaLabel, className = '' }) {
   const [open, setOpen] = useState(false)
-  const ref = useRef(null)
+  const trigger = useRef(null)
+  const root = useRef(null)
+  const list = useRef(null)
+  const id = useId()
+  const selected = options.find(option => option.value === value)
 
-  useEffect(() => {
-    if (!open) return undefined
-    const handler = (event) => {
-      if (ref.current && !ref.current.contains(event.target)) {
-        setOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
+  useLayoutEffect(() => {
+    if (!open) return
+    const item = list.current.querySelector('[aria-selected=true]') || list.current.querySelector('button')
+    item?.focus({ preventScroll: true })
+    item?.scrollIntoView?.({ block: 'nearest' })
   }, [open])
 
-  const selected = options.find((option) => option.value === value)
+  useEffect(() => {
+    if (!open) return
+    const outside = event => {
+      if (!root.current?.contains(event.target)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', outside)
+    return () => document.removeEventListener('pointerdown', outside)
+  }, [open])
+
+  function close() {
+    setOpen(false)
+    trigger.current?.focus({ preventScroll: true })
+  }
+
+  function handleKeys(event) {
+    if (event.key === 'Escape' && open) {
+      event.preventDefault()
+      event.stopPropagation()
+      close()
+      return
+    }
+    if (!options.length || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+    event.preventDefault()
+    if (!open) {
+      setOpen(true)
+      return
+    }
+    const items = [...list.current.querySelectorAll('[role=option]')]
+    const index = items.indexOf(event.target)
+    const next = {
+      Home: 0, End: items.length - 1,
+      ArrowDown: (index + 1) % items.length,
+      ArrowUp: (index + items.length - 1) % items.length,
+    }
+    items[next[event.key]]?.focus()
+  }
 
   return (
-    <div className={`admin-select ${className}`.trim()} ref={ref}>
-      <button
-        type='button'
-        className='admin-select-trigger'
-        onClick={() => setOpen((prev) => !prev)}
-        aria-haspopup='listbox'
-        aria-expanded={open}
-        aria-label={ariaLabel}
-      >
+    <div ref={root} className={('admin-select ' + className).trim()} onKeyDown={handleKeys}
+      onBlur={event => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false)
+      }}>
+      <button type="button" className="admin-select-trigger" ref={trigger}
+        onClick={() => setOpen(!open)} aria-haspopup="listbox" aria-expanded={open}
+        aria-controls={open ? id : undefined} aria-label={ariaLabel} disabled={!options.length}>
         <span>{selected ? selected.label : placeholder}</span>
-        <span
-          className={
-            'admin-select-caret ' +
-            (open ? 'admin-select-caret-open' : '')
-          }
-        />
+        <span className={'admin-select-caret' + (open ? ' admin-select-caret-open' : '')} />
       </button>
       {open && (
-        <ul className='admin-select-menu' role='listbox'>
+        <ul id={id} ref={list} className="admin-select-menu" role="listbox" aria-label={ariaLabel}>
           {options.map((option, idx) => (
-            <li key={(option.value ?? 'all') + '-' + idx}>
-              <button
-                type='button'
-                role='option'
+            <li key={(option.value ?? 'all') + '-' + idx} role="presentation">
+              <button type="button" role="option" tabIndex={-1}
                 aria-selected={value === option.value}
-                className={
-                  'admin-select-option ' +
-                  (value === option.value ? 'admin-select-option-active' : '')
-                }
-                onClick={() => {
-                  onChange(option.value)
-                  setOpen(false)
-                }}
-              >
+                className={'admin-select-option' + (value === option.value ? ' admin-select-option-active' : '')}
+                onClick={() => { onChange(option.value); close() }}>
                 {option.label}
               </button>
             </li>

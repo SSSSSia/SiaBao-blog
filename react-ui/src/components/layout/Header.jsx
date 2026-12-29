@@ -2,6 +2,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { Menu, Monitor, Moon, Search, Sun, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTheme } from '../../hooks/useTheme'
+import Select from '../ui/Select'
 import QuickSearch from './QuickSearch'
 import './Header.css'
 
@@ -12,9 +13,17 @@ const navLinks = [
   { path: '/about', label: '关于' },
 ]
 
+const themes = [['system', '跟随系统', Monitor], ['light', '浅色', Sun], ['dark', '深色', Moon]]
+  .map(option => {
+    const [value, name, Icon] = option
+    return {
+      value,
+      label: <span className="theme-label"><Icon size={16} aria-hidden="true" /><span>{name}</span></span>,
+    }
+  })
+
 export default function Header() {
   const { preference, setPreference } = useTheme()
-  const ThemeIcon = { light: Sun, dark: Moon, system: Monitor }[preference]
   const location = useLocation()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -78,14 +87,8 @@ export default function Header() {
             <span>搜索</span>
             <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'}</kbd>
           </button>
-          <label className="header-theme" title="阅读主题">
-            <ThemeIcon size={18} aria-hidden="true" />
-            <select aria-label="阅读主题" value={preference} onChange={event => setPreference(event.target.value)}>
-              <option value="system">跟随系统</option>
-              <option value="light">浅色</option>
-              <option value="dark">深色</option>
-            </select>
-          </label>
+          <Select className="header-theme" ariaLabel="阅读主题" value={preference}
+            options={themes} onChange={setPreference} />
           <button
             className='header-mobile-toggle'
             onClick={toggleMobileMenu}
