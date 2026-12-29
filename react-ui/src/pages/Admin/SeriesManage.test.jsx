@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { seriesApi } from '../../api/series'
 import { UnsavedChangesProvider } from '../../providers/UnsavedChangesProvider'
@@ -10,7 +10,10 @@ const available = [{ id: 'a', title: '索引', category: 'RAG' }, { id: 'b', tit
 
 function open(series = [group]) {
   vi.spyOn(seriesApi, 'getAdmin').mockResolvedValue({ version: 'v1', series, available_articles: available })
-  const save = vi.spyOn(seriesApi, 'saveAdmin').mockImplementation(async data => ({ ...data, version: 'v2' }))
+  let revision = 1
+  const save = vi.spyOn(seriesApi, 'saveAdmin').mockImplementation(async data => ({
+    ...data, version: 'v' + (++revision),
+  }))
   render(<MemoryRouter><UnsavedChangesProvider><SeriesManage /></UnsavedChangesProvider></MemoryRouter>)
   return save
 }
@@ -33,15 +36,17 @@ it('新建后单独存草稿，允许跨专栏添加和排序；发布、下线�
   click('添加 查询')
   click('上移 查询')
   click('保存草稿')
-  await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+  // 以界面收到保存结果为准，避免在请求刚发出时就触发下一步。
+  await screen.findByText('草稿已保存')
+  expect(save).toHaveBeenCalledTimes(1)
   const draft = { ...group, title: '检索', slug: 'retrieval', article_ids: ['b', 'a'] }
   expect(save.mock.calls[0][0]).toEqual({ version: 'v1', series: [group, draft] })
   click('发布专栏')
-  await screen.findByText('下线专栏', { selector: 'button' })
+  await screen.findByText('专栏已发布')
   expect(save.mock.calls[1][0]).toEqual({ version: 'v2', series: [group, { ...draft, published: true }] })
   click('下线专栏')
-  await screen.findByText('发布专栏', { selector: 'button' })
-  expect(save.mock.calls[2][0].series[1].published).toBe(false)
+  await screen.findByText('专栏已下线')
+  expect(save.mock.calls[2][0]).toEqual({ version: 'v3', series: [group, draft] })
 })
 
 it('空专栏允许做草稿，拒绝发布及重复链接', async () => {

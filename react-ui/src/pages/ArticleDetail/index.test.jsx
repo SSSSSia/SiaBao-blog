@@ -35,6 +35,13 @@ const article = {
 
 const success = (data) => Response.json({ code: '200', message: 'ok', data })
 
+// 阅读工具是有文字的原生按钮，直接按文案定位，避免每次点击都计算整页按钮的可访问名称。
+function readingButton(name) {
+  const button = screen.getByText(name, { selector: 'button' })
+  expect(button).toHaveAccessibleName(name)
+  return button
+}
+
 function openArticle(getDetail, hash = '', recordView = () => success({ views: 8 })) {
   vi.stubGlobal('fetch', async (url) => {
     const path = url.split('?')[0]
@@ -204,18 +211,18 @@ describe('文章详情', () => {
   it('收藏与稍后读各自保存，清除后仍可正常阅读', async () => {
     const user = userEvent.setup()
     const router = openArticle((path) => success({ ...article, id: path.split('/').pop() }))
-    await user.click(await screen.findByRole('button', { name: '收藏' }))
-    await user.click(screen.getByRole('button', { name: '稍后读' }))
+    await user.click(await screen.findByText('收藏', { selector: 'button' }))
+    await user.click(readingButton('稍后读'))
     await act(() => router.navigate('/articles/next'))
-    expect(await screen.findByRole('button', { name: '收藏' })).toHaveAttribute('aria-pressed', 'false')
+    expect(await screen.findByText('收藏', { selector: 'button' })).toHaveAttribute('aria-pressed', 'false')
     await act(() => router.navigate('/articles/guide'))
-    expect(await screen.findByRole('button', { name: '已收藏' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('button', { name: '已加入稍后读' })).toHaveAttribute('aria-pressed', 'true')
-    await user.click(screen.getByRole('button', { name: '阅读设置' }))
-    await user.click(screen.getByRole('button', { name: '清除本机阅读数据' }))
-    await user.click(screen.getByRole('button', { name: '确认清除' }))
-    expect(screen.getByRole('button', { name: '收藏' })).toHaveAttribute('aria-pressed', 'false')
-    expect(screen.getByRole('button', { name: '稍后读' })).toHaveAttribute('aria-pressed', 'false')
+    expect(await screen.findByText('已收藏', { selector: 'button' })).toHaveAttribute('aria-pressed', 'true')
+    expect(readingButton('已加入稍后读')).toHaveAttribute('aria-pressed', 'true')
+    await user.click(readingButton('阅读设置'))
+    await user.click(readingButton('清除本机阅读数据'))
+    await user.click(readingButton('确认清除'))
+    expect(readingButton('收藏')).toHaveAttribute('aria-pressed', 'false')
+    expect(readingButton('稍后读')).toHaveAttribute('aria-pressed', 'false')
     expect(screen.getByText('第一段正文。')).toBeInTheDocument()
   })
 
@@ -230,24 +237,24 @@ describe('文章详情', () => {
     }
     openArticle(() => success(article))
     expect(await screen.findByText('第一段正文。')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: '收藏' }))
-    expect(screen.getByRole('button', { name: '已收藏' })).toHaveAttribute('aria-pressed', 'true')
-    await user.click(screen.getByRole('button', { name: '已收藏' }))
+    await user.click(readingButton('收藏'))
+    expect(readingButton('已收藏')).toHaveAttribute('aria-pressed', 'true')
+    await user.click(readingButton('已收藏'))
   })
 
   it('阅读设置可调整显示、用 Esc 退出专注模式，显示真实更新时间', async () => {
     const user = userEvent.setup()
     openArticle(() => success({ ...article, updated_at: '2026-03-02T10:00:00Z' }))
     expect(await screen.findByText(/更新于/)).toHaveTextContent(/2026年03月02日/)
-    await user.click(screen.getByRole('button', { name: '阅读设置' }))
-    await user.click(screen.getByRole('button', { name: '增大字号' }))
+    await user.click(readingButton('阅读设置'))
+    await user.click(screen.getByLabelText('增大字号', { selector: 'button' }))
     expect(screen.getByText('18 px')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: '宽版' }))
-    expect(screen.getByRole('button', { name: '宽版' })).toHaveAttribute('aria-pressed', 'true')
-    await user.click(screen.getByRole('button', { name: '专注阅读' }))
-    expect(screen.getByRole('button', { name: '退出专注' })).toBeInTheDocument()
+    await user.click(readingButton('宽版'))
+    expect(readingButton('宽版')).toHaveAttribute('aria-pressed', 'true')
+    await user.click(readingButton('专注阅读'))
+    expect(readingButton('退出专注')).toBeInTheDocument()
     await user.keyboard('{Escape}')
-    expect(screen.queryByRole('button', { name: '退出专注' })).not.toBeInTheDocument()
+    expect(screen.queryByText('退出专注', { selector: 'button' })).not.toBeInTheDocument()
   })
 
   it('搜索编号包含隐藏的首标题，复制和直接打开使用同一中文章节链接', async () => {
