@@ -9,7 +9,8 @@
 </p>
 
 <p align="center">
-  <a href="https://www.siabao.top/" target="_blank">访问博客</a>
+  <a href="https://www.siabao.top/" target="_blank">访问博客</a> •
+  <a href="https://www.siabao.top/rss.xml">订阅 RSS</a>
 </p>
 
 <p align="center">
@@ -40,6 +41,8 @@
 - **图片管理** - 拖拽上传，自动清理未使用图片
 
 ### 特色功能
+
+- **文章分享与订阅** - 发布时自动生成可直接阅读的 HTML、文章摘要、Open Graph、结构化数据、[RSS](https://www.siabao.top/rss.xml) 和[站点地图](https://www.siabao.top/sitemap.xml)。可读地址 `/posts/<slug>` 与原 `/articles/<id>` 共享阅读记录。
 
 - **知识星图（Explore）** - 基于 Canvas + `d3-force` 的可视化图谱，融合博客标签/分类信号与实时 GitHub Trending 仓库，支持缩放、拖拽、命中检测；可选 AI 洞察生成（SSE 流式）
 
@@ -106,7 +109,7 @@
 
 ### 环境要求
 
-- Node.js >= 18
+- Node.js 20.19+（20.x）或 22.12+
 - Python >= 3.13
 - Docker >= 24.0（可选）
 
@@ -119,7 +122,18 @@ git clone https://github.com/SSSSSia/SiaBao-blog.git my-blog
 cd my-blog
 ```
 
-**2. 启动后端**
+**2. 构建网页入口和共享 Markdown 编译器**
+
+```bash
+cd react-ui
+npm ci
+npm run build
+cd ..
+```
+
+后端生成文章页、运行公开页测试和构建 Docker 镜像需要 `react-ui/dist/index.html` 与 `react-ui/dist/_server/markdown.js`。修改入口或 Markdown 规则后重新构建并重启后端。正文更新由发布接口自动处理。
+
+**3. 启动后端**
 
 ```bash
 cd server
@@ -146,21 +160,18 @@ python start.py
 
 仓库自带示例文章，实际索引由本地生成。如果已接入自己的内容仓库，请跳过示例初始化。遇到索引异常时，先按[校验与恢复说明](./DEVELOPMENT_PLAN.md#v11-运维与兼容性)只读检查并备份数据。
 
-**3. 启动前端**
+**4. 在另一个终端从仓库根目录启动前端**
 
 ```bash
 cd react-ui
-
-# 安装依赖
-npm install
-
-# 开发模式
 npm run dev
 ```
 
-前端运行在 http://localhost:5173
+开发入口为 [localhost:5173](http://localhost:5173)。开发模式由 Vite 提供交互页面。可直接访问 `http://localhost:9090/posts/<slug>` 检查静态 HTML，访问 `http://localhost:9090/rss.xml` 验证本地订阅。
 
 ### Docker 部署
+
+先在仓库根目录执行上述第 2 步生成前端产物。GitHub Actions 会自动执行这一步。
 
 ```bash
 # 配置环境变量
@@ -188,8 +199,10 @@ docker compose up -d --build
 
 **Docker Compose（推荐）**
 
+手动部署前先将同一提交生成的 `react-ui/dist/` 同步到服务器，确保包含 `_server/markdown.js`。首次部署请按下方的云服务器部署指南配置私有内容目录和域名。
+
 ```bash
-docker compose -f docker-compose.prod.yml up -d --build
+docker compose -f docker-compose.prod.yml --env-file server/.env up -d --build
 ```
 
 **云服务器部署**

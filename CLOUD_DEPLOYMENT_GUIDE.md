@@ -79,9 +79,12 @@ openssl rand -hex 32
 
 ## 6. 启动生产服务
 
+[GitHub Actions](GITHUB_ACTIONS_SETUP.md) 已包含构建和同步。手动部署时，先在开发机检出与服务器一致的提交，进入 `react-ui/` 运行 `npm ci` 和 `npm run build`，再将整个 `dist/` 同步到服务器的 `react-ui/dist/`。前端镜像和后端预渲染使用同一次构建的入口、资源文件和 Markdown 编译器。
+
 ```bash
 cd /root/blog/my-blog
-docker compose -f docker-compose.prod.yml up -d --build
+test -s react-ui/dist/index.html && test -s react-ui/dist/_server/markdown.js || exit 1
+docker compose -f docker-compose.prod.yml --env-file server/.env up -d --build
 ```
 
 查看状态与日志:
@@ -93,13 +96,13 @@ docker compose -f docker-compose.prod.yml logs -f --tail=200
 
 ## 7. 健康检查
 
-后端健康检查:
+生产容器只在内部网络开放 5000 端口。进入后端容器检查服务与公开订阅。
 
 ```bash
-curl -f http://127.0.0.1:5000/api/health
+docker compose -f docker-compose.prod.yml --env-file server/.env exec -T backend python -c "import urllib.request as http, xml.etree.ElementTree as xml; print(http.urlopen('http://127.0.0.1:5000/health').status); print(xml.parse(http.urlopen('http://127.0.0.1:5000/rss.xml')).getroot().tag)"
 ```
 
-Nginx 健康检查:
+宿主机上检查 Nginx。
 
 ```bash
 curl -f http://127.0.0.1/health
@@ -122,11 +125,11 @@ curl -f http://127.0.0.1/health
 
 1. **配置 DNS 解析**
 
-   在域名服务商处添加 A 记录，将域名指向服务器 IP。
+   为根域名与 `www` 子域名配置解析。文章规范链接、RSS 和站点地图默认使用 `https://www.<DOMAIN>`。
 
 2. **设置 DOMAIN 环境变量**
 
-   在 `server/.env` 中添加：
+   在 Compose 使用的 `server/.env` 和后端容器读取的私有环境文件中设置同一域名，填写根域名即可。
    ```
    DOMAIN=your-domain.com
    ```
@@ -145,7 +148,7 @@ curl -f http://127.0.0.1/health
    sudo certbot certonly --standalone -d your-domain.com -d www.your-domain.com
 
    # 重新启动服务
-   docker compose -f docker-compose.prod.yml up -d --build
+   docker compose -f docker-compose.prod.yml --env-file server/.env up -d --build
    ```
 
 4. **自动续期**
@@ -161,14 +164,6 @@ curl -f http://127.0.0.1/health
 
 ## 9. 更新发布流程
 
-```bash
-cd /root/blog/my-blog
-git pull origin main
-docker compose -f docker-compose.prod.yml up -d --build
-```
-如使用私有内容仓库，也需同步拉取内容仓库最新数据。
+推送到 `main` 后，在 [Actions](https://github.com/SSSSSia/SiaBao-blog/actions) 检查部署结果。仅文档和工作流变更默认跳过部署。手动更新时应先确认工作区没有未保存的改动，获取目标提交并按第 6 节重新同步对应的构建产物。
 
-
----
-
-如你已经在线上稳定运行，建议下一步把部署命令收敛为一个 CI/CD 工作流，并将敏感配置全部迁移到服务器环境变量或密钥管理服务。
+上线后检查 `/rss.xml` 和 `/sitemap.xml` 返回 XML，抽查一条可读文章链接和原 ID 地址。文章应显示同一标题和正文，未发布的地址应返回 HTTP 404。私有内容目录与派生静态页分开存放，正常发文无需重新部署。
