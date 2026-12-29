@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import dayjs from 'dayjs'
 import {
   ArrowLeft,
@@ -17,7 +17,9 @@ import Comment from '../../components/common/Comment'
 import ArticleCard from '../../components/article/ArticleCard'
 import { ArticleDetailSkeleton } from '../../components/ui/Skeleton'
 import MermaidLightbox from '../../components/ui/MermaidLightbox'
-import { readSettings } from '../../utils/readingLibrary'
+import { readSettings, useReadingHistory } from '../../utils/readingLibrary'
+import { seriesPath, useSeriesCatalog } from '../Series/catalog'
+import ArticleConnections from './ArticleConnections'
 import { useTheme } from '../../hooks/useTheme'
 import { mockComments } from '../../constants/mockData'
 import { articleRepository } from '../../repositories/articleRepository'
@@ -123,6 +125,10 @@ function ArticlePage({ id }) {
   const goBack = () => window.history.state?.idx > 0 ? navigate(-1) : navigate('/articles')
 
   const [article, setArticle] = useState(null)
+  const [params] = useSearchParams()
+  const { items } = useSeriesCatalog(article?.status === 'published')
+  const history = useReadingHistory()
+  const completed = !!history.get(id)?.completed
   const [focused, setFocused] = useState(false)
   const [settings, setSettings] = useState(() => {
     const { fontSize, width } = readSettings()
@@ -488,6 +494,8 @@ function ArticlePage({ id }) {
   }
 
   const readingTime = prepared.readingTime
+  const collections = items?.filter(item => item.articles.some(entry => entry.id === article.id)) || []
+  const selectedSeries = collections.find(item => item.slug === params.get('series')) || collections[0]
   const shareUrl = window.location.href
   const publishedDate = getPublishedDate(article)
   const updated = dayjs(article.updated_at || article.updatedAt || null)
@@ -515,6 +523,11 @@ function ArticlePage({ id }) {
                   <ArrowLeft size={18} />
                   返回
                 </button>
+                {!focused && selectedSeries && (
+                  <Link className="article-series-link" to={seriesPath(selectedSeries.slug)}>
+                    {selectedSeries.title}
+                  </Link>
+                )}
                 <ReadingControls
                   settings={settings} setSettings={setSettings}
                   focused={focused} setFocused={setFocused} onClear={dismissResume}
@@ -583,10 +596,14 @@ function ArticlePage({ id }) {
                 )}
               </header>
 
-              <ReadingResume position={resume} onContinue={continueReading} onDismiss={dismissResume} />
+              <ReadingResume position={!completed && history.has(id) && resume} onContinue={continueReading} onDismiss={dismissResume} />
               <ReadingBody contentRef={contentRef} />
 
               <footer className='article-footer'>
+                {article.status === 'published' && (
+                  <ArticleConnections article={article} series={selectedSeries} collections={collections}
+                    completed={completed} dismissResume={dismissResume} contentRef={contentRef} />
+                )}
                 <div className='article-footer-nav'>
                   <div className='article-footer-item'>
                     <span className='article-footer-label'>分类</span>

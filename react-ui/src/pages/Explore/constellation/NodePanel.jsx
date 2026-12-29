@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, ExternalLink, FileText, Flame, Focus, GitBranch, Link2, Sparkles, Star, X } from 'lucide-react';
 import { exploreApi, streamNodeInsight } from '../../../api/explore';
+import { RelatedPapers } from '../Research';
 import { cx } from './utils';
 
 // 模块级缓存：同一节点切换回来时秒出，避免重复烧 AI。
@@ -91,7 +92,7 @@ function persistLSCache() {
 // 模块加载时预填跨会话缓存（一次性）
 loadLSCache();
 
-export default function NodePanel({ node, neighbors, getNode, onSelectNode, onClose, onDrill, closing = false }) {
+export default function NodePanel({ node, view, neighbors, getNode, onSelectNode, onClose, onDrill, closing = false }) {
   const [insight, setInsight] = useState(null); // string | null
   const [linkCopied, setLinkCopied] = useState(false); // 复制链接成功的瞬时反馈
   const [insightAvailable, setInsightAvailable] = useState(true);
@@ -214,6 +215,7 @@ export default function NodePanel({ node, neighbors, getNode, onSelectNode, onCl
 
   // 节点切换时拉取（或命中缓存）AI 洞察 —— 这是「同步外部 API 数据到 state」的合法 effect。
   useEffect(() => {
+    if (node?.insightSupported === false) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchInsight(node);
     return () => cancelStream(); // 卸载 / 节点切换前取消在途流
@@ -223,7 +225,10 @@ export default function NodePanel({ node, neighbors, getNode, onSelectNode, onCl
 
   // 复制当前节点选中态的分享链接（深链 ?select= 已支持双向同步）
   const handleCopyLink = async () => {
-    const url = `${window.location.origin}/explore?select=${encodeURIComponent(node.id)}`;
+    const params = new URLSearchParams();
+    if (view === 'trends') params.set('view', 'trends');
+    params.set('select', node.id);
+    const url = `${window.location.origin}/explore?${params}`;
     try {
       await navigator.clipboard.writeText(url);
       setLinkCopied(true);
@@ -292,7 +297,7 @@ export default function NodePanel({ node, neighbors, getNode, onSelectNode, onCl
 
       <div className='constellation-panel-body'>
         {/* AI 洞察（置顶） */}
-        <section className='constellation-panel-insight'>
+        {node.insightSupported !== false && <section className='constellation-panel-insight'>
           <h4 className='constellation-panel-insight-title'>
             <Sparkles size={14} /> AI 洞察
           </h4>
@@ -333,7 +338,7 @@ export default function NodePanel({ node, neighbors, getNode, onSelectNode, onCl
               </button>
             </p>
           )}
-        </section>
+        </section>}
 
         {/* GitHub 节点的 desc 与 github.description 同源（后端复制自仓库描述），
             若两者一致则只保留下方 GitHub 区块的简介，避免重复展示。 */}
@@ -342,7 +347,7 @@ export default function NodePanel({ node, neighbors, getNode, onSelectNode, onCl
         )}
 
         {/* 信号指标 */}
-        <div className='constellation-panel-stats'>
+        {view === 'trends' && <div className='constellation-panel-stats'>
           <div className='constellation-panel-stat'>
             <span className='constellation-panel-stat-value'>
               {Math.round((node.weight || 0) * 100)}
@@ -355,7 +360,7 @@ export default function NodePanel({ node, neighbors, getNode, onSelectNode, onCl
             </span>
             <span className='constellation-panel-stat-label'>势能</span>
           </div>
-        </div>
+        </div>}
 
         {/* 相关博客文章 */}
         {blog && blog.articles && blog.articles.length > 0 && (
@@ -377,6 +382,8 @@ export default function NodePanel({ node, neighbors, getNode, onSelectNode, onCl
             </ul>
           </section>
         )}
+
+        <RelatedPapers node={node} />
 
         {/* GitHub 数据 */}
         {github && (

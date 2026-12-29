@@ -17,6 +17,7 @@ import SearchBox from './constellation/SearchBox';
 import TrendingSidebar from './constellation/TrendingSidebar';
 import CategoryLegend from './constellation/CategoryLegend';
 import { useConstellation } from './constellation/useConstellation';
+import { resolveNodeId } from './exploreData';
 import './Constellation.css';
 
 /** 相对时间：「3 分钟前 / 2 小时前 / 3 天前 / 日期」。与 Comment.jsx 同源写法。 */
@@ -34,7 +35,8 @@ function formatRelativeTime(iso) {
   return date.toLocaleDateString('zh-CN');
 }
 
-export default function Constellation() {
+export default function Constellation({ view = 'mine' }) {
+  const trends = view === 'trends';
   const canvasRef = useRef(null);
   const containerRef = useRef(null);
 
@@ -66,75 +68,50 @@ export default function Constellation() {
     getNode,
     getNeighbors,
     handlers,
-  } = useConstellation(canvasRef, containerRef, isFullscreen);
+  } = useConstellation(canvasRef, containerRef, isFullscreen, view);
 
   // ---- URL 深链：?focus= 与 ?select= ----
   const [searchParams, setSearchParams] = useSearchParams();
-  const appliedUrlRef = useRef(false); // 首次应用深链标记，避免与「写回」打架
+  const appliedUrlRef = useRef(null);
 
-  // 图加载完成后应用一次深链
+  // 先应用分享或浏览器导航带来的变化，避免旧状态覆盖新 URL。
   useEffect(() => {
-    if (appliedUrlRef.current || loading || allNodes.length === 0) return;
-    appliedUrlRef.current = true;
-    const select = searchParams.get('select');
-    const focus = searchParams.get('focus');
-    if (focus && getNode(focus)) enterFocus(focus);
-    else if (select && getNode(select)) flyToNode(select);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading, allNodes.length]);
-
-  // 状态变化写回 URL（仅首次应用之后）
-  const syncUrl = useCallback(
-    (next) => {
-      if (!appliedUrlRef.current) return;
-      const params = {};
-      if (next.focus) params.focus = next.focus;
-      if (next.select) params.select = next.select;
-      setSearchParams(params, { replace: true });
-    },
-    [setSearchParams],
-  );
-
-  useEffect(() => {
-    syncUrl({ focus: focusId || null, select: selectedId || null });
-  }, [focusId, selectedId, syncUrl]);
+    if (loading || error) return;
+    const current = searchParams.toString();
+    if (current !== appliedUrlRef.current) {
+      appliedUrlRef.current = current;
+      const focus = resolveNodeId(searchParams.get('focus'), allNodes);
+      const select = resolveNodeId(searchParams.get('select'), allNodes);
+      if (focus !== focusId || select !== selectedId) {
+        if (focus !== focusId) focus ? enterFocus(focus) : exitFocus();
+        if (select !== selectedId) select ? flyToNode(select) : clearSelection();
+        return;
+      }
+    }
+    const next = new URLSearchParams();
+    if (trends) next.set('view', 'trends');
+    if (focusId) next.set('focus', focusId);
+    if (selectedId) next.set('select', selectedId);
+    if (next.toString() !== current) {
+      appliedUrlRef.current = next.toString();
+      setSearchParams(next, { replace: true });
+    }
+  }, [loading, error, allNodes, searchParams, setSearchParams, trends, focusId, selectedId,
+    enterFocus, exitFocus, flyToNode, clearSelection]);
 
   // ---- 节点面板：关闭时延迟卸载，留出退场过渡动画 ----
   // 直接条件渲染 {selectedNode && <NodePanel/>} 会让面板瞬切消失、无过渡。
   // 这里用 panelNode 滞留上一节点 + panelClosing 标记驱动 CSS 退场，EXIT_MS 后真正卸载。
   const EXIT_MS = 240;
-  const [panelNode, setPanelNode] = useState(null); // 实际渲染的节点（含退场期滞留）
-  const [panelClosing, setPanelClosing] = useState(false);
-  const exitTimerRef = useRef(null);
-  const prevSelectedRef = useRef(selectedNode);
+  const [panelNode, setPanelNode] = useState(null);
+  if (selectedNode && panelNode !== selectedNode) setPanelNode(selectedNode);
+  const panelClosing = !!panelNode && !selectedNode;
 
   useEffect(() => {
-    if (exitTimerRef.current) {
-      clearTimeout(exitTimerRef.current);
-      exitTimerRef.current = null;
-    }
-    if (selectedNode) {
-      // 打开 / 切换节点：立即渲染新节点，不触发退场
-      setPanelNode(selectedNode);
-      setPanelClosing(false);
-    } else if (prevSelectedRef.current) {
-      // 关闭：保留上一节点做退场动画，到期再卸载
-      setPanelClosing(true);
-      exitTimerRef.current = setTimeout(() => {
-        setPanelNode(null);
-        setPanelClosing(false);
-        exitTimerRef.current = null;
-      }, EXIT_MS);
-    }
-    prevSelectedRef.current = selectedNode;
-  }, [selectedNode]);
-
-  useEffect(
-    () => () => {
-      if (exitTimerRef.current) clearTimeout(exitTimerRef.current);
-    },
-    [],
-  );
+    if (!panelClosing) return;
+    const timer = setTimeout(() => setPanelNode(null), EXIT_MS);
+    return () => clearTimeout(timer);
+  }, [panelClosing]);
 
   // 浮层坐标（屏幕坐标，相对容器）
   const [tipPos, setTipPos] = useState({ x: 0, y: 0 });
@@ -184,6 +161,7 @@ export default function Constellation() {
   // ---- 键盘导航：方向键在邻居间移动选中，Enter 钻取 ----
   const onKeyDown = useCallback(
     (e) => {
+      if (e.target !== e.currentTarget) return;
       if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
         e.preventDefault();
         const cur = selectedId;
@@ -243,7 +221,9 @@ export default function Constellation() {
         <div className='constellation-toolbar-actions'>
           {meta && (
             <span className='constellation-meta'>
-              {meta.nodeCount} 节点 · {meta.edgeCount} 连线
+              {trends
+                ? <>{meta.nodeCount} 节点 · {meta.edgeCount} 连线</>
+                : <>{meta.articleCount} 篇文章 · {meta.nodeCount - meta.articleCount} 个概念</>}
               {meta.builtAt && <> · 更新 {formatRelativeTime(meta.builtAt)}</>}
               {meta.githubEnabled === false && ' · GitHub 已关闭'}
             </span>
@@ -280,7 +260,7 @@ export default function Constellation() {
             <RefreshCw size={15} className={loading && !refreshingForce ? 'constellation-spin' : ''} />
             <span className='constellation-refresh-text'>刷新</span>
           </button>
-          <button
+          {trends && <button
             type='button'
             className='constellation-refresh constellation-refresh--sync'
             onClick={() => refresh(true)}
@@ -292,7 +272,7 @@ export default function Constellation() {
             <span className='constellation-refresh-text'>
               {refreshingForce ? '同步中…' : '同步 GitHub'}
             </span>
-          </button>
+          </button>}
           <button
             type='button'
             className='constellation-refresh'
@@ -338,6 +318,12 @@ export default function Constellation() {
           </div>
         )}
 
+        {!loading && !error && !allNodes.length && (
+          <div className='constellation-state' role='status'>
+            <p>{trends ? '暂无趋势数据' : '暂时没有公开文章'}</p>
+          </div>
+        )}
+
         <canvas
           ref={canvasRef}
           className='constellation-canvas'
@@ -347,7 +333,7 @@ export default function Constellation() {
         />
 
         {/* GitHub 取数失败降级提示：开关开启但无仓库数据时，柔和提示而非静默缺数据 */}
-        {meta && meta.githubEnabled && !meta.githubHealthy && !loading && !error && (
+        {trends && meta && meta.githubEnabled && !meta.githubHealthy && !loading && !error && (
           <div className='constellation-banner' role='status'>
             <AlertCircle size={14} />
             <span>GitHub Trending 暂不可用，当前仅展示策展 + 博客内容</span>
@@ -355,7 +341,7 @@ export default function Constellation() {
         )}
 
         {/* GitHub 数据陈旧提示：有数据但 fetched_at 已超阈值（刷新持续失败、回退旧缓存） */}
-        {meta && meta.githubHealthy && meta.githubStale && !loading && !error && (
+        {trends && meta && meta.githubHealthy && meta.githubStale && !loading && !error && (
           <div className='constellation-banner constellation-banner--warn' role='status'>
             <AlertCircle size={14} />
             <span>GitHub 数据已过期，正在后台重试</span>
@@ -368,7 +354,7 @@ export default function Constellation() {
         )}
 
         {/* 上升榜侧栏 */}
-        <TrendingSidebar nodes={allNodes} flyToNode={flyToNode} />
+        {trends && <TrendingSidebar nodes={allNodes} flyToNode={flyToNode} />}
 
         {/* 分类图例 */}
         <CategoryLegend
@@ -383,6 +369,7 @@ export default function Constellation() {
         {panelNode && (
           <NodePanel
             node={panelNode}
+            view={view}
             neighbors={getNeighbors(panelNode.id)}
             getNode={getNode}
             onSelectNode={selectNode}

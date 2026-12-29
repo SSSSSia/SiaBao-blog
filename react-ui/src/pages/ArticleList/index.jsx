@@ -6,6 +6,7 @@ import Footer from '../../components/layout/Footer'
 import Sidebar from '../../components/layout/Sidebar'
 import ArticleCard from '../../components/article/ArticleCard'
 import SearchField from '../../components/article/SearchField'
+import Select from '../../components/ui/Select'
 import Pagination from '../../components/ui/Pagination'
 import Loading from '../../components/ui/Loading'
 import { articleMatchPath, rememberSearch } from '../../utils/searchHistory'
@@ -177,18 +178,14 @@ export default function ArticleList({ searchPage = false }) {
               ))}
             </div>
             <div className="archive-sorts">
-              <select aria-label="排序" value={sort}
-                onChange={event => update({ sort: event.target.value === 'latest' ? null : event.target.value })}>
-                <option value="latest">最新发布</option>
-                <option value="popular">{view === 'timeline' ? '月内阅读最多' : '阅读最多'}</option>
-                <option value="liked">{view === 'timeline' ? '月内点赞最多' : '点赞最多'}</option>
-              </select>
-              <select aria-label="每页篇数" value={pageSize} onChange={event => {
-                const value = Number(event.target.value)
-                update({ pageSize: value === PAGE_SIZES[0] ? null : value })
-              }}>
-                {PAGE_SIZES.map(n => <option key={n} value={n}>{n} 篇 / 页</option>)}
-              </select>
+              <Select ariaLabel="排序" value={sort} options={[
+                { value: 'latest', label: '最新发布' },
+                { value: 'popular', label: view === 'timeline' ? '月内阅读最多' : '阅读最多' },
+                { value: 'liked', label: view === 'timeline' ? '月内点赞最多' : '点赞最多' },
+              ]} onChange={value => update({ sort: value === 'latest' ? null : value })} />
+              <Select ariaLabel="每页篇数" value={pageSize}
+                options={PAGE_SIZES.map(value => ({ value, label: value + ' 篇 / 页' }))}
+                onChange={value => update({ pageSize: value === PAGE_SIZES[0] ? null : value })} />
             </div>
           </div>
           <div className="archive-library" role="group" aria-label="本机阅读记录">

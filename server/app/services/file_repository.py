@@ -10,6 +10,7 @@ import asyncio
 import json
 import logging
 import shutil
+import stat
 from collections import OrderedDict
 from datetime import UTC, datetime
 from pathlib import Path
@@ -339,11 +340,22 @@ def _save_article_files(md_file: Path, content: str, metadata: dict, index_data:
             logger.warning("文章已保存，但未能清理原文备份：%s", backup)
 
 
+def has_article_file(article_id: str) -> bool:
+    """公开文章要求正文为 posts 下的普通文件，不跟随符号链接。"""
+    if not article_id or any(char in article_id for char in "/\\:\0"):
+        return False
+    try:
+        return stat.S_ISREG((POSTS_DIR / f"{article_id}.md").stat(follow_symlinks=False).st_mode)
+    except OSError:
+        return False
+
+
 async def get_articles(
     status: Literal["draft", "published"] | None = None,
     category: str | None = None,
     page: int = 1,
     page_size: int = 10,
+    require_file: bool = False,
 ) -> tuple[list[dict], int]:
     """Get list of articles with filtering and pagination."""
     async with _index_lock:
@@ -357,6 +369,9 @@ async def get_articles(
     # Filter by category
     if category:
         articles = [a for a in articles if a.get("category") == category]
+
+    if require_file:
+        articles = [a for a in articles if has_article_file(a["id"])]
 
     # Add stats to each article
     likes_data = _load_likes()

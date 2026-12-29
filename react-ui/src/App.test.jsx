@@ -11,6 +11,7 @@ describe('App 路由', () => {
     vi.stubGlobal('scrollTo', vi.fn())
     vi.stubGlobal('fetch', async (url) => {
       const path = url.split('?')[0]
+      if (path === '/api/series') return Response.json({ code: '200', data: [] })
       if (path === '/api/articles') {
         return Response.json({
           code: '200',
@@ -32,6 +33,9 @@ describe('App 路由', () => {
 
     const title = await screen.findByRole('heading', { name: /SiaBao 的个人博客/ }, { timeout: 3000 })
     expect(title).toBeInTheDocument()
+    const nav = within(screen.getByRole('navigation'))
+    expect(nav.getByRole('link', { name: '专栏' })).toHaveAttribute('href', '/series')
+    expect(nav.getByRole('link', { name: '项目' })).toHaveAttribute('href', '/projects')
     expect(screen.getByRole('link', { name: '浏览全部文章' })).toHaveAttribute('href', '/articles')
   })
 })

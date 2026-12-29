@@ -37,7 +37,7 @@ function write(key, value) {
     temporary.set(key, raw)
     persisted = false
   }
-  if (key === LIBRARY) window.dispatchEvent(new Event(CHANGED))
+  if (key === LIBRARY || key === HISTORY) window.dispatchEvent(new Event(CHANGED))
   return persisted
 }
 
@@ -77,16 +77,65 @@ export const clearReadingHistory = () => write(HISTORY, null)
 export const readSettings = () => parse(read(SETTINGS))
 export const saveSettings = (settings) => write(SETTINGS, settings)
 
+const historySnapshot = () => read(HISTORY)
+
+// 兼容只有 fraction 的旧进度。仅记录 ID 和位置，标题等信息始终以公开接口为准。
+function parseHistory(raw) {
+  const entries = new Map()
+  for (const [id, value] of Object.entries(parse(raw))) {
+    const completed = value?.completed === true
+    const fraction = completed ? 1 : value?.fraction
+    if (completed || (Number.isFinite(fraction) && fraction > 0 && fraction < 1)) {
+      const updatedAt = Number.isFinite(value.updatedAt) ? value.updatedAt : 0
+      entries.set(id, { fraction, completed, updatedAt })
+    }
+  }
+  return entries
+}
+
+export function useReadingHistory() {
+  const raw = useSyncExternalStore(subscribe, historySnapshot)
+  return useMemo(() => parseHistory(raw), [raw])
+}
+
 export function readPosition(id) {
-  const position = parse(read(HISTORY))[id]
-  return Number.isFinite(position?.fraction) && position.fraction > 0 && position.fraction < 1
-    ? position
-    : null
+  const position = parseHistory(historySnapshot()).get(String(id))
+  return position && !position.completed ? position : null
 }
 
 export function savePosition(id, position) {
   const history = parse(read(HISTORY))
-  if (position) history[id] = position
+  // 已读文章再次滚动不重置完成标记，需手动取消已读。
+  if (history[id]?.completed && position) return true
+  if (position) history[id] = { ...position, updatedAt: Date.now() }
   else delete history[id]
   return write(HISTORY, history)
+}
+
+export function setArticleRead(id, completed) {
+  return savePosition(id, completed ? { completed: true, fraction: 1 } : null)
+}
+
+export function recentReading(articles, history) {
+  let recent = null
+  let latest = -1
+  for (const item of articles) {
+    const position = history.get(String(item.id))
+    if (position && !position.completed && position.updatedAt > latest) {
+      recent = item
+      latest = position.updatedAt
+    }
+  }
+  return recent
+}
+
+export function seriesProgress({ articles }, history) {
+  const unread = articles.filter(article => !history.get(String(article.id))?.completed)
+  const total = articles.length
+  const read = total - unread.length
+  return {
+    read, total,
+    percent: total ? Math.round(read * 100 / total) : 0,
+    next: recentReading(unread, history) || unread[0] || null,
+  }
 }

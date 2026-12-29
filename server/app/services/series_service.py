@@ -19,10 +19,7 @@ def public_articles() -> dict[str, ArticleListItem]:
     views = repo._load_views()
     articles = {}
     for key, row in index.items():
-        if row.get("status") != "published" or "/" in key or "\\" in key:
-            continue
-        path = repo.POSTS_DIR / f"{key}.md"
-        if not path.is_file() or path.is_symlink():
+        if row.get("status") != "published" or not repo.has_article_file(key):
             continue
         try:
             articles[key] = ArticleListItem.model_validate({

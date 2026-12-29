@@ -9,7 +9,9 @@ import './Header.css'
 const navLinks = [
   { path: '/', label: '首页' },
   { path: '/articles', label: '文章' },
+  { path: '/series', label: '专栏' },
   { path: '/explore', label: '探索' },
+  { path: '/projects', label: '项目' },
   { path: '/about', label: '关于' },
 ]
 

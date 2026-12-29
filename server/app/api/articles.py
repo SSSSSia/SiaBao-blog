@@ -120,7 +120,9 @@ async def list_articles(
     effective_status = _resolve_public_status_filter(status, is_admin)
 
     articles, total = await get_articles(
-        status=effective_status, category=category, page=page, page_size=page_size
+        status=effective_status, category=category, page=page, page_size=page_size,
+        # 后台保留缺少正文的索引，方便排查。管理员访问前台时与访客一致。
+        require_file=not admin and effective_status == "published",
     )
     return R.ok(
         data={

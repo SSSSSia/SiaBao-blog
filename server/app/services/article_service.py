@@ -71,10 +71,11 @@ async def get_articles(
     category: str | None = None,
     page: int = 1,
     page_size: int = 10,
+    require_file: bool = False,
 ) -> tuple[list[ArticleListItem], int]:
     """Get list of articles with filtering and pagination (without content)."""
     articles, total = await get_articles_from_repo(
-        status=status, category=category, page=page, page_size=page_size
+        status=status, category=category, page=page, page_size=page_size, require_file=require_file
     )
     # Convert to ArticleListItem (without content)
     return [ArticleListItem(**a) for a in articles], total

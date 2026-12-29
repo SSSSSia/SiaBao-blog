@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from app.api.deps import get_admin_user
+from app.api.deps import get_admin_user, get_current_user_optional
 from app.core.config import get_settings
 from app.main import app
 from app.services import file_repository as repo, image_cleanup
@@ -104,6 +104,28 @@ async def test_admin_candidates_only_include_public_files(client):
     (repo.POSTS_DIR / f"{missing}.md").unlink()
     data = (await client.get(ADMIN)).json()["data"]
     assert data["available_articles"] == [{"id": article, "title": "有效", "category": "笔记"}]
+
+
+async def test_public_list_excludes_missing_files_before_count_and_pagination(client):
+    valid = {await post("文章 A"), await post("文章 B")}
+    missing = await post("文件缺失")
+    directory = await post("同名目录")
+    (repo.POSTS_DIR / f"{missing}.md").unlink()
+    path = repo.POSTS_DIR / f"{directory}.md"
+    path.unlink()
+    path.mkdir()
+
+    public_url = "/api/articles?status=published"
+    pages = [await read(client, f"{public_url}&page_size=1&page={n}") for n in (1, 2, 3)]
+    assert [page["total"] for page in pages] == [2, 2, 2]
+    assert [len(page["articles"]) for page in pages] == [1, 1, 0]
+    assert set(ids([row for page in pages for row in page["articles"]])) == valid
+
+    app.dependency_overrides[get_current_user_optional] = lambda: {"sub": get_settings().admin_username}
+    assert set(ids((await read(client, public_url))["articles"])) == valid
+    for status in ("all", "published"):
+        admin = await read(client, f"/api/articles?admin=1&status={status}")
+        assert set(ids(admin["articles"])) == valid | {missing, directory}
 
 
 async def test_custom_order_cross_listing_and_visibility_after_unpublish_and_delete(client):

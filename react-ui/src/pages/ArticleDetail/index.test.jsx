@@ -2,7 +2,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import ArticleDetail from './index'
-import { readPosition } from '../../utils/readingLibrary'
+import { seriesApi } from '../../api/series'
+import { readPosition, savePosition, setArticleRead } from '../../utils/readingLibrary'
 
 // jsdom 没有 SVG 布局能力，保留实际 Markdown 源码提取、主题切换和 DOM 替换流程。
 vi.mock('mermaid', () => {
@@ -37,6 +38,8 @@ const success = (data) => Response.json({ code: '200', message: 'ok', data })
 function openArticle(getDetail, hash = '', recordView = () => success({ views: 8 })) {
   vi.stubGlobal('fetch', async (url) => {
     const path = url.split('?')[0]
+    if (path === '/api/series') return success([])
+    if (path.startsWith('/api/series/links/')) return success({ incoming: [], outgoing: [] })
     if (path === '/api/articles') {
       return success({ articles: [], total: 0, page: 1, page_size: 1000 })
     }
@@ -58,6 +61,70 @@ afterEach(() => {
 })
 
 describe('文章详情', () => {
+  it('多专栏文章保留所选专栏与编号，上一篇、下一篇跳过草稿', async () => {
+    const first = { ...article, id: 'first', title: '第一讲' }
+    const last = { ...article, id: 'last', title: '第三讲' }
+    vi.spyOn(seriesApi, 'list').mockResolvedValue([
+      { title: '基础', slug: 'base', articles: [article, first] },
+      { title: '实战', slug: 'labs', articles: [first, { ...first, status: 'draft', id: 'd' }, article, last] },
+    ])
+    const router = openArticle((path) => success(path.endsWith('/last') ? last : article), '?series=labs')
+    const nav = within(await screen.findByRole('navigation', { name: '专栏导航' }))
+    expect(nav.getByText('第 2 / 3 篇')).toBeInTheDocument()
+    expect(nav.getByRole('link', { name: /实战/ })).toHaveAttribute('href', '/series/labs')
+    expect(nav.getByRole('link', { name: /上一篇/ })).toHaveAttribute('href', '/articles/first?series=labs')
+    expect(nav.getByRole('link', { name: /下一篇/ })).toHaveAttribute('href', '/articles/last?series=labs')
+    expect(nav.getByRole('link', { name: /基础/ })).toHaveAttribute('href', '/articles/guide?series=base')
+    await act(() => router.navigate('/articles/last?series=labs'))
+    expect(await screen.findByText('第 3 / 3 篇')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /下一篇/ })).toBeNull()
+  })
+
+  it('展示可访问的双向引用与知识图谱入口，已下线的站内链接退化为纯文本', async () => {
+    vi.spyOn(seriesApi, 'links').mockResolvedValue({
+      incoming: [{ ...article, id: 'c', title: '初学手册' }],
+      outgoing: [{ ...article, id: 'a', title: '参考手册' }, { ...article, id: 'b', title: '内部草稿', status: 'draft' }],
+    })
+    const content = '[原文](/articles/a#part) [失效](/articles/b) [本站](/articles/guide#part) [外站](https://example.org/articles/b)'
+    openArticle(() => success({ ...article, content }))
+    expect(await screen.findByText('参考手册', { selector: 'a' }, { timeout: 3000 })).toHaveAttribute('href', '/articles/a')
+    expect(screen.getByText('初学手册', { selector: 'a' })).toHaveAttribute('href', '/articles/c')
+    expect(screen.getByRole('link', { name: '原文' })).toHaveAttribute('href', '/articles/a#part')
+    expect(screen.getByRole('link', { name: '外站' })).toHaveAttribute('href', 'https://example.org/articles/b')
+    expect(screen.getByRole('link', { name: '本站' })).toHaveAttribute('href', '/articles/guide#part')
+    expect(screen.queryByRole('link', { name: '失效' })).toBeNull()
+    expect(screen.getByText(/失效/)).toBeInTheDocument()
+    expect(screen.queryByText('内部草稿')).toBeNull()
+    const graph = within(screen.getByRole('navigation', { name: '文章相关概念' }))
+    expect(graph.getByRole('link', { name: '写作' })).toHaveAttribute('href', '/explore?select=tag%3A%E5%86%99%E4%BD%9C')
+  })
+
+  it('读至正文末尾自动标为已读，移除旧续读提示，可手动恢复为未读', async () => {
+    savePosition('guide', { fraction: 0.45 })
+    openArticle(() => success(article))
+    await screen.findByText(/继续阅读/)
+    const content = screen.getByText('第一段正文。').closest('.article-content')
+    vi.spyOn(content, 'getBoundingClientRect').mockReturnValue({ top: -1800, height: 2400 })
+    fireEvent.scroll(window)
+    fireEvent(window, new Event('pagehide'))
+    fireEvent.click(await screen.findByRole('button', { name: /标为未读/ }))
+    // 在文末继续浏览引用或相关推荐，不能立刻覆盖手动选择。
+    fireEvent.scroll(window)
+    fireEvent(window, new Event('pagehide'))
+    expect(screen.getByRole('button', { name: /标为已读/ })).toBeInTheDocument()
+    expect(screen.queryByText(/继续阅读/)).toBeNull()
+    expect(readPosition('guide')).toBeNull()
+  })
+
+  it('专栏与引用不可用时文章照常阅读', async () => {
+    vi.spyOn(seriesApi, 'list').mockRejectedValue(new Error('专栏失败'))
+    vi.spyOn(seriesApi, 'links').mockRejectedValue(new Error('引用失败'))
+    openArticle(() => success(article), '?series=missing')
+    await screen.findByText('第一段正文。')
+    expect(screen.queryByRole('navigation', { name: '专栏导航' })).toBeNull()
+    expect(screen.queryByText(/文章加载失败/)).toBeNull()
+  })
+
   it.each([
     ['HTTP 404', () => new Response(null, { status: 404 })],
     ['业务 404', () => Response.json({ code: '404', message: 'Article not found', data: null })],
@@ -235,6 +302,46 @@ describe('文章详情', () => {
     expect(readPosition('guide')?.fraction).toBeGreaterThan(0.4)
     await act(() => router.navigate('/articles/next'))
     await screen.findByRole('heading', { name: '下一篇' })
+  })
+
+  it('首页继续阅读直接按正文位置恢复一次，前进后退不重复执行', async () => {
+    const scroll = vi.fn()
+    vi.stubGlobal('scrollTo', scroll)
+    const rect = HTMLElement.prototype.getBoundingClientRect
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function () {
+      if (this.classList.contains('article-content')) return { top: 300, height: 2400 }
+      return rect.call(this)
+    })
+    savePosition('saved', { fraction: 0.4 })
+    const router = openArticle(path => success({ ...article, id: path.split('/').pop() }))
+    await screen.findByText('第一段正文。')
+    await act(() => router.navigate('/articles/saved', { state: { resumeReading: true } }))
+    await waitFor(() => expect(scroll).toHaveBeenCalledWith({
+      top: 280 + 0.4 * (2400 - window.innerHeight + 20), behavior: 'instant',
+    }))
+    expect(screen.queryByText(/继续阅读/)).toBeNull()
+    await act(() => router.navigate(-1))
+    expect(router.state.location.pathname).toBe('/articles/guide')
+    await act(() => router.navigate(1))
+    expect(await screen.findByText(/上次读到 40%/)).toBeInTheDocument()
+    expect(scroll).toHaveBeenCalledTimes(1)
+  })
+
+  it('首页续读遇到章节链接优先定位标题，遇到已读文章不再跳转', async () => {
+    const scroll = vi.fn()
+    vi.stubGlobal('scrollTo', scroll)
+    savePosition('saved', { fraction: 0.4 })
+    setArticleRead('finished', true)
+    const router = openArticle(path => success({ ...article, id: path.split('/').pop(), content: '## 概述' }))
+    await screen.findByText('写作指南')
+    const state = { resumeReading: true }
+    await act(() => router.navigate('/articles/saved#section-0', { state }))
+    await waitFor(() => expect(document.activeElement?.tagName).toBe('H2'))
+    expect(screen.queryByText(/继续阅读/)).toBeNull()
+    await act(() => router.navigate('/articles/finished', { state }))
+    await screen.findByText(/标为未读/)
+    expect(screen.queryByText(/继续阅读/)).toBeNull()
+    expect(scroll).not.toHaveBeenCalled()
   })
 
   it('滚动时同步进度，再次打开可续读，但章节链接优先', async () => {

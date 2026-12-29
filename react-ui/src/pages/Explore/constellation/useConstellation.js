@@ -16,7 +16,7 @@ import {
 } from 'd3-force';
 
 import { useTheme } from '../../../hooks/useTheme';
-import { exploreApi } from '../../../api/explore';
+import { loadExploreGraph } from '../exploreData';
 import { draw, resolveEdgeNodes } from './render';
 import { FLOW_EDGE_STRENGTH, MOMENTUM_PULSE, NARROW_WIDTH } from './constants';
 
@@ -86,7 +86,7 @@ function makeClusterForce(nodes, anchors) {
   return force;
 }
 
-export function useConstellation(canvasRef, containerRef, isFullscreen = false) {
+export function useConstellation(canvasRef, containerRef, isFullscreen = false, view = 'mine') {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [refreshingForce, setRefreshingForce] = useState(false); // force=true 同步 GitHub 进行中
@@ -254,8 +254,13 @@ export function useConstellation(canvasRef, containerRef, isFullscreen = false) 
     // 先按隐藏分类过滤（图例切换），再按窄屏数量裁剪
     let visible = hidden && hidden.size > 0 ? all.filter((n) => !hidden.has(n.category)) : all;
     if (w && w <= NARROW_WIDTH && visible.length > NARROW_NODE_CAP) {
+      // 小屏优先保留深链、搜索定位的节点及聚焦范围内的邻居。
+      const priority = (node) => {
+        if (node.id === selectedIdRef.current || node.id === focusIdRef.current) return 4;
+        return (focusSetRef.current?.has(node.id) ? 2 : 0) + (node.weight || 0);
+      };
       visible = [...visible]
-        .sort((a, b) => (b.weight || 0) - (a.weight || 0))
+        .sort((a, b) => priority(b) - priority(a))
         .slice(0, NARROW_NODE_CAP);
     }
     const idSet = new Set(visible.map((n) => n.id));
@@ -274,6 +279,11 @@ export function useConstellation(canvasRef, containerRef, isFullscreen = false) 
       .map((n) => ({ n, r: nodeRadius(n.weight) }))
       .sort((a, b) => b.r - a.r);
   }, []);
+
+  useLayoutEffect(() => {
+    recomputeRenderSubset();
+    kickLoop();
+  }, [selectedId, focusId, recomputeRenderSubset, kickLoop]);
 
   // ---- 节点拖动（桌面即时 / 触屏长按后启动）----
   const beginNodeDrag = useCallback(
@@ -374,14 +384,19 @@ export function useConstellation(canvasRef, containerRef, isFullscreen = false) 
   }, [kickLoop, recomputeRenderSubset]);
 
   // ---- 取数 ----
+  const requestId = useRef(null);
   const load = useCallback(
     async (force = false) => {
+      const request = Symbol();
+      requestId.current = request;
       setLoading(true);
       setError(null);
       if (force) setRefreshingForce(true);
       try {
-        const res = await exploreApi.getGraph({ force });
-        const graph = res?.graph || { nodes: [], edges: [], meta: {} };
+        const graph = await loadExploreGraph(view, force);
+        if (request !== requestId.current) return;
+        simRef.current?.stop();
+        simRef.current = null;
         // clone nodes so we can attach x/y without mutating cached data
         nodesRef.current = (graph.nodes || []).map((n) => ({ ...n }));
         edgesRef.current = graph.edges || [];
@@ -402,6 +417,17 @@ export function useConstellation(canvasRef, containerRef, isFullscreen = false) 
           adj.get(e.target).add(e.source);
         });
         adjacency.current = adj;
+        if (!byId.has(selectedIdRef.current)) {
+          selectedIdRef.current = null;
+          setSelectedId(null);
+        }
+        const focus = focusIdRef.current;
+        if (focus && byId.has(focus)) {
+          focusSetRef.current = new Set([focus, ...(adj.get(focus) || [])]);
+        } else {
+          focusIdRef.current = focusSetRef.current = savedTransformRef.current = null;
+          setFocusId(null);
+        }
 
         // 无障碍快照（轻量字段，供读屏列表渲染）
         setAllNodes(
@@ -411,6 +437,8 @@ export function useConstellation(canvasRef, containerRef, isFullscreen = false) 
             category: n.category,
             sources: n.sources || [],
             weight: n.weight || 0,
+            momentum: n.momentum || 0,
+            tags: n.tags,
             blog: n.blog || null,
             // 飙升榜侧栏只需 trending 字段，无需整个 github 元数据。
             github: n.github ? { trending: n.github.trending || null } : null,
@@ -422,20 +450,23 @@ export function useConstellation(canvasRef, containerRef, isFullscreen = false) 
         initSimulation();
         paint();
       } catch (e) {
+        if (request !== requestId.current) return;
         console.error('加载知识星图失败:', e);
         setError(e);
       } finally {
-        setLoading(false);
-        setRefreshingForce(false);
+        if (request === requestId.current) {
+          setLoading(false);
+          setRefreshingForce(false);
+        }
       }
     },
-    [initSimulation, paint, recomputeRenderSubset],
+    [initSimulation, paint, recomputeRenderSubset, view],
   );
 
   useEffect(() => {
     load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    return () => { requestId.current = null; };
+  }, [load]);
 
   // ---- 尺寸 / dpr ----
   // 用 useLayoutEffect：DOM 提交后、浏览器绘制前同步重设画布尺寸并重绘，

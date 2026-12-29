@@ -18,6 +18,7 @@ function Admin() {
   const adminNavItems = [
     { path: '/admin/dashboard', label: '仪表板' },
     { path: '/admin/articles', label: '文章管理' },
+    { path: '/admin/series', label: '专栏管理' },
     { path: '/admin/settings', label: '站点配置' },
   ]
   const isActive = (path) =>

@@ -127,7 +127,7 @@ export function ReadingControls({ settings, setSettings, focused, setFocused, on
           </div>
           {confirm ? (
             <>
-              <p>将清除本浏览器全部收藏、稍后读、阅读进度与字号宽度设置。</p>
+              <p>将清除本浏览器全部收藏、稍后读、阅读进度、已读标记与字号宽度设置。</p>
               <div className='reading-setting-row'>
                 <button onClick={() => setConfirm(false)}>取消</button>
                 <button className='reading-clear' onClick={clear}>确认清除</button>

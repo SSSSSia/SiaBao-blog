@@ -31,8 +31,7 @@
 .archive-heading [role="status"] { font-size: .9rem; color: var(--text-secondary); }
 
 .archive-heading button,
-.archive-tools button,
-.archive-tools select,
+.archive-views button,
 .archive-library button,
 .archive-filters button {
   display: inline-flex;
@@ -52,9 +51,9 @@
 .archive-heading .archive-filter-trigger { display: none; margin-left: auto; }
 .archive-tools { justify-content: space-between; flex-wrap: wrap; margin-top: 1.25rem; }
 .archive-views { border-radius: 8px; background: var(--bg-secondary); padding: .2rem; gap: 0; }
-.archive-tools select,
 .archive-heading button { border-color: var(--color-gray-200); background: var(--bg-primary); }
-.archive-tools select { padding-inline: .5rem; }
+.archive-sorts .admin-select-trigger { min-width: 130px; padding-inline: .75rem; gap: .5rem; }
+.archive-sorts .admin-select-option { padding-inline: .65rem; }
 .archive-views button[aria-pressed="true"] {
   background: var(--bg-primary);
   color: var(--text-primary);
@@ -63,7 +62,6 @@
 }
 
 .archive-views button:hover, .archive-library button:hover { color: var(--text-primary); }
-.archive-tools select:hover { border-color: var(--text-secondary); }
 .archive-library { margin: .5rem 0 1rem; }
 .archive-library button { padding-inline: .45rem; }
 .archive-library button[aria-pressed="true"] {
@@ -181,7 +179,7 @@
   .archive-drawer::backdrop { background: rgb(0 0 0 / 46%); }
   .archive-drawer .sidebar { min-height: 100%; padding: 0 1rem; }
   .archive-drawer .sidebar-action { padding: .5rem; }
-  .archive-heading button, .archive-tools button, .archive-tools select,
+  .archive-heading button, .archive-tools button,
   .archive-library button, .archive-filters button { min-height: 44px; }
 }
 
@@ -189,7 +187,9 @@
   .archive-grid { padding-block: 1.5rem; }
   .archive-heading { margin-bottom: 1rem; gap: .65rem; }
   .archive-views, .archive-sorts { width: 100%; }
-  .archive-views button, .archive-sorts select { flex: 1; min-width: 0; padding-inline: .3rem; }
+  .archive-views button { flex: 1; min-width: 0; padding-inline: .3rem; }
+  .archive-sorts .admin-select { flex: 1; min-width: 0; }
+  .archive-sorts .admin-select-trigger { min-width: 0; }
   .archive .article-card-meta { gap: .5rem; }
   .archive .article-card-stats { gap: .65rem; font-size: .8rem; }
   .archive .pagination { display: grid; grid-template-columns: auto 1fr auto; gap: .2rem; margin-top: 1rem; }

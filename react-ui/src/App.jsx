@@ -19,6 +19,8 @@ const ArticleDetail = retryLazy(() => import('./pages/ArticleDetail'))
 const Category = retryLazy(() => import('./pages/Category'))
 const Tag = retryLazy(() => import('./pages/Tag'))
 const Search = retryLazy(() => import('./pages/Search'))
+const Series = retryLazy(() => import('./pages/Series'))
+const Projects = retryLazy(() => import('./pages/Projects'))
 const Explore = retryLazy(() => import('./pages/Explore'))
 
 // 后台管理页面
@@ -26,6 +28,7 @@ const Admin = retryLazy(() => import('./pages/Admin/Admin'))
 const Login = retryLazy(() => import('./pages/Admin/Login'))
 const Dashboard = retryLazy(() => import('./pages/Admin/Dashboard'))
 const ArticleManage = retryLazy(() => import('./pages/Admin/ArticleManage'))
+const SeriesManage = retryLazy(() => import('./pages/Admin/SeriesManage'))
 const ArticleEdit = retryLazy(() => import('./pages/Admin/ArticleEdit'))
 const Settings = retryLazy(() => import('./pages/Admin/Settings'))
 
@@ -86,6 +89,9 @@ function App() {
               <Route path='/category/:slug' element={<Category />} />
               <Route path='/tag/:slug' element={<Tag />} />
               <Route path='/search' element={<Search />} />
+              <Route path='/series' element={<Series />} />
+              <Route path='/series/:slug' element={<Series />} />
+              <Route path='/projects' element={<Projects />} />
               <Route path='/explore' element={<Explore />} />
 
               {/* 后台管理路由 - 需要登录 */}
@@ -105,6 +111,7 @@ function App() {
                 <Route path='articles' element={<ArticleManage />} />
                 <Route path='articles/new' element={<ArticleEdit />} />
                 <Route path='articles/:id/edit' element={<ArticleEdit />} />
+                <Route path='series' element={<SeriesManage />} />
                 <Route path='settings' element={<Settings />} />
                 <Route path='*' element={<Navigate to='/admin/dashboard' replace />} />
               </Route>

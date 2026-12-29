@@ -1,0 +1,28 @@
+.article-concepts,
+.article-concepts span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+  align-items: center;
+}
+.article-concepts {
+  font-size: .875rem;
+  line-height: 1.4;
+  margin-block: 1.25rem;
+}
+.article-concepts span { color: var(--text-secondary); margin-right: .3rem; }
+.article-concepts a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  max-width: 100%;
+  padding: .3rem .75rem;
+  overflow-wrap: anywhere;
+  border-radius: 2rem;
+  background: color-mix(in srgb, var(--color-accent) 17%, var(--bg-primary));
+}
+.article-concepts a:hover { background: color-mix(in srgb, var(--color-accent) 32%, var(--bg-primary)); }
+.article-concepts a::after, .is-focused .article-concepts { display: none; }
+@media (pointer: coarse) {
+  .article-concepts a { min-height: 44px; }
+}

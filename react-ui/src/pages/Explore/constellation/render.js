@@ -235,7 +235,9 @@ export function draw(ctx, params) {
       ctx.globalAlpha = faded ? (drillActive ? drillDimAlpha : dimAlpha) : 0.9;
       ctx.fillStyle = drillIn ? palette.accent : palette.textSecondary;
       const r = nodeRadius(n.weight);
-      ctx.fillText(n.label || n.id, n.x, n.y + r + 3 / scale);
+      const label = n.label || n.id;
+      const short = n.category === '文章' && label.length > 12 ? label.slice(0, 12) + '…' : label;
+      ctx.fillText(short, n.x, n.y + r + 3 / scale);
     }
     ctx.globalAlpha = 1;
   }

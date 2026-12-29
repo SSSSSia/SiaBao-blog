@@ -1,28 +1,40 @@
-/**
- * 探索页面 — 知识星图 (Constellation)
- * 沉浸式 Canvas + d3-force：节点是技术/话题/仓库，连线是关联，
- * 点击下钻看详情 + AI 洞察，双击钻入子星座。
- */
+import { Link, useSearchParams } from 'react-router-dom'
+import { Orbit, Route, TrendingUp } from 'lucide-react'
+import Header from '../../components/layout/Header'
+import Footer from '../../components/layout/Footer'
+import Constellation from './Constellation'
+import ReadingRoutes from './ReadingRoutes'
+import { resolveView } from './exploreData'
+import './Explore.css'
 
-import Header from '../../components/layout/Header';
-import Footer from '../../components/layout/Footer';
-import Constellation from './Constellation';
-import './Explore.css';
+const views = [
+  { key: 'mine', icon: <Orbit size={17} aria-hidden="true" />, title: '我的知识图谱', to: '/explore' },
+  { key: 'trends', icon: <TrendingUp size={17} aria-hidden="true" />, title: '技术趋势', to: '/explore?view=trends' },
+  { key: 'routes', icon: <Route size={17} aria-hidden="true" />, title: '阅读路线', to: '/explore?view=routes' },
+]
 
 export default function Explore() {
+  const [params] = useSearchParams()
+  const view = resolveView(params)
   return (
-    <div className='page'>
+    <div className="page">
       <Header />
-      <main className='main'>
-        <div className='container'>
-          <section className='explore-hero'>
-            <h1 className='explore-hero-title'>探索</h1>
-            <p className='explore-hero-subtitle'>前沿技术热点追踪</p>
-          </section>
-          <Constellation />
+      <main className="main explore-main">
+        <div className="container">
+          <div className="explore-heading">
+            <h1>探索</h1>
+            <nav aria-label="探索视图">
+              {views.map(({ key, icon, title, to }) => (
+                <Link key={key} to={to} aria-current={view === key ? 'page' : undefined}>
+                  {icon}{title}
+                </Link>
+              ))}
+            </nav>
+          </div>
+          {view === 'routes' ? <ReadingRoutes /> : <Constellation key={view} view={view} />}
         </div>
       </main>
       <Footer />
     </div>
-  );
+  )
 }

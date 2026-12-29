@@ -43,7 +43,13 @@ export default function Footer() {
                 <Link to='/articles'>文章</Link>
               </li>
               <li>
+                <Link to='/series'>专栏</Link>
+              </li>
+              <li>
                 <Link to='/explore'>探索</Link>
+              </li>
+              <li>
+                <Link to='/projects'>项目</Link>
               </li>
               <li>
                 <Link to='/about'>关于</Link>

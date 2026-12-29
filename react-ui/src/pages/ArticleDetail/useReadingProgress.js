@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { useLocation } from 'react-router-dom'
-import { readPosition, savePosition } from '../../utils/readingLibrary'
+import { useLocation, useNavigationType } from 'react-router-dom'
+import { readPosition, savePosition, setArticleRead } from '../../utils/readingLibrary'
 import { resolveSection } from './articleContent'
 
 function topMargin() {
@@ -15,6 +15,12 @@ function measure(root) {
   return { start, distance, height, fraction: Math.min(1, Math.max(0, -start / distance)) }
 }
 
+function restorePosition(root, position) {
+  if (!root || !position) return
+  const { start, distance } = measure(root)
+  window.scrollTo({ top: window.scrollY + start + position.fraction * distance, behavior: 'instant' })
+}
+
 function visibleSection(elements, margin) {
   let low = 0
   let high = elements.length
@@ -27,15 +33,26 @@ function visibleSection(elements, margin) {
 }
 
 export default function useReadingProgress(id, contentRef, prepared) {
-  const { hash, key } = useLocation()
+  const { hash, key, state } = useLocation()
+  const navigation = useNavigationType()
+  // 浏览器前进、后退和刷新都会保留旧 state，仅接受新点击发出的续读请求。
+  const autoResume = navigation === 'PUSH' && state?.resumeReading === true && !hash
   const [activeHeading, setActiveHeading] = useState('')
   const [progress, setProgress] = useState(0)
-  const [resume, setResume] = useState(() => hash ? null : readPosition(id))
+  const [resume, setResume] = useState(() => hash || autoResume ? null : readPosition(id))
   const pending = useRef(null)
+  const endHandled = useRef(false)
 
   useLayoutEffect(() => {
     contentRef.current?.replaceChildren(prepared.fragment.cloneNode(true))
   }, [prepared, contentRef])
+
+  useLayoutEffect(() => {
+    if (!autoResume || !contentRef.current) return
+    // 等待异步加载的正文排版，离开文章或切换到章节链接时取消。
+    const frame = requestAnimationFrame(() => restorePosition(contentRef.current, readPosition(id)))
+    return () => cancelAnimationFrame(frame)
+  }, [autoResume, key, id, contentRef, prepared])
 
   // 正文挂载时就开始监听，在路由卸载移除 DOM 前保存最后一次滚动。
   useLayoutEffect(() => {
@@ -55,7 +72,14 @@ export default function useReadingProgress(id, contentRef, prepared) {
       if (!pending.current) return
       const value = pending.current
       pending.current = null
-      savePosition(id, value.fraction >= 0.99 ? null : value)
+      // 只在到达文末时标记一次，浏览页脚时尊重手动取消已读的选择。
+      if (value.fraction >= 0.99) {
+        if (!endHandled.current) setArticleRead(id, true)
+        endHandled.current = true
+      } else {
+        endHandled.current = false
+        savePosition(id, value)
+      }
     }
     const measurePosition = () => {
       frame = null
@@ -133,16 +157,13 @@ export default function useReadingProgress(id, contentRef, prepared) {
 
   const dismissResume = () => {
     pending.current = null
+    endHandled.current = !!contentRef.current && measure(contentRef.current).fraction >= 0.99
     setResume(null)
   }
   const continueReading = () => {
     dismissResume()
     // 先收起提示，再按正文最终位置换算此前读到的百分比。
-    requestAnimationFrame(() => {
-      if (!contentRef.current) return
-      const { start, distance } = measure(contentRef.current)
-      window.scrollTo({ top: window.scrollY + start + resume.fraction * distance, behavior: 'instant' })
-    })
+    requestAnimationFrame(() => restorePosition(contentRef.current, resume))
   }
-  return { activeHeading, progress, resume: hash ? null : resume, continueReading, dismissResume }
+  return { activeHeading, progress, resume: hash || autoResume ? null : resume, continueReading, dismissResume }
 }

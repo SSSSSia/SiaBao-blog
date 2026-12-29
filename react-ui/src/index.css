@@ -172,6 +172,17 @@ a:hover::after {
 /* ===================================
    5. 容器
    =================================== */
+.page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.main {
+  flex: 1;
+  padding: var(--space-6) 0;
+}
+
 .container {
   width: 100%;
   max-width: var(--container-max-width);
