@@ -55,6 +55,8 @@ from app.services.file_repository import (
     discard_revision,
 )
 
+from app.services.publication import refresh_publication
+
 logger = logging.getLogger(__name__)
 
 
@@ -108,6 +110,8 @@ async def create_article(article_data: ArticleCreate) -> ArticleResponse:
 
     # Pass both article data and temp_article_id to repository
     article = await create_article_in_repo(article_dict, temp_article_id=temp_article_id)
+    if article["status"] == "published":
+        await refresh_publication()
     return _article_to_response(article)
 
 
@@ -130,13 +134,17 @@ async def update_article(article_id: str, article_data: ArticleUpdate) -> Articl
     update_dict = article_data.model_dump(exclude_unset=True, mode='json')
     article = await update_article_in_repo(article_id, update_dict)
     if article:
+        await refresh_publication()
         return _article_to_response(article)
     return None
 
 
 async def delete_article(article_id: str) -> bool:
     """Delete article."""
-    return await delete_article_from_repo(article_id)
+    deleted = await delete_article_from_repo(article_id)
+    if deleted:
+        await refresh_publication()
+    return deleted
 
 
 async def export_article_markdown(article_id: str) -> str | None:
@@ -155,6 +163,8 @@ async def import_article_from_markdown(
 
     # Convert article dict to response if import succeeded
     if "article" in result:
+        if result["article"]["status"] == "published":
+            await refresh_publication()
         result["article"] = _article_to_response(result["article"])
 
     return result

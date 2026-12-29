@@ -14,13 +14,11 @@ _INITIAL_VERSION = "initial"
 
 def public_articles() -> dict[str, ArticleListItem]:
     """只使用公开索引中的有效文章和实际存在的普通文件。调用方持有文章索引锁。"""
-    index = repo._load_index()
+    index = repo.public_index()
     likes = repo._load_likes()
     views = repo._load_views()
     articles = {}
     for key, row in index.items():
-        if row.get("status") != "published" or not repo.has_article_file(key):
-            continue
         try:
             articles[key] = ArticleListItem.model_validate({
                 **row,

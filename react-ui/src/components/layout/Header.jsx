@@ -51,7 +51,8 @@ export default function Header() {
   const isActive = (path) =>
     path === '/'
       ? location.pathname === '/'
-      : (path === '/articles' && location.pathname === '/search') || location.pathname === path || location.pathname.startsWith(`${path}/`)
+      : (path === '/articles' && (location.pathname === '/search' || location.pathname.startsWith('/posts/')))
+        || location.pathname === path || location.pathname.startsWith(`${path}/`)
 
   return (
     <header className='header'>

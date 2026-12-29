@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { Check, ChevronDown, ChevronUp, Link2, List, X } from 'lucide-react'
 import { copyText } from './articleContent'
 
-export default function ArticleOutline({ headings, current, progress }) {
+export default function ArticleOutline({ headings, current, progress, publicPath }) {
   const { pathname, search } = useLocation()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
@@ -52,7 +52,7 @@ export default function ArticleOutline({ headings, current, progress }) {
   }, [mobileOpen])
 
   const copy = async (id) => {
-    const url = new URL(pathname, window.location.origin)
+    const url = new URL(publicPath || pathname, window.location.origin)
     url.hash = encodeURIComponent(id)
     const ok = await copyText(url.href)
     setFeedback({ id, ok })

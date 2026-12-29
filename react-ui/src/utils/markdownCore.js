@@ -172,6 +172,8 @@ function createRenderer(highlight) {
   renderer.code = function({ text, lang }) {
     const language = codeLanguage(lang);
     if (language === 'mermaid') {
+      // 无脚本页面保留图表源码，交互阅读页再按需加载 Mermaid。
+      if (typeof btoa !== 'function') return `<pre>${escapeHtml(text)}</pre>`;
       const encoded = btoa(unescape(encodeURIComponent(text)));
       return `<div class="mermaid-src" data-mermaid-source="${encoded}"><pre>${escapeHtml(text)}</pre></div>`;
     }

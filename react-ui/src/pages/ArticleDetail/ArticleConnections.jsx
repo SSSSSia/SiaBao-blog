@@ -47,14 +47,18 @@ function SeriesNavigation({ article, series, collections }) {
 }
 
 // 后端只返回可访问的引用。保留失效链接的显示文字和原有行内格式，避免误改外链与本篇锚点。
-function checkLinks(root, id, outgoing) {
-  const present = new Set([id, ...outgoing.map(item => item.id)])
+function checkLinks(root, article, outgoing) {
+  const present = new Set()
+  for (const row of [article, ...outgoing]) {
+    present.add('/articles/' + row.id)
+    if (row.public_path) present.add(decodeURI(row.public_path))
+  }
   for (const element of root.querySelectorAll('a[href]')) {
     try {
       const url = new URL(element.getAttribute('href'), window.location.href)
       if (url.origin !== window.location.origin) continue
-      const match = url.pathname.match(/^\/articles\/([^/]+)\/?$/)
-      if (match && !present.has(decodeURIComponent(match[1]))) {
+      const path = decodeURI(url.pathname).replace(/\/$/, '')
+      if (/^\/(articles|posts)\/[^/]+$/.test(path) && !present.has(path)) {
         element.replaceWith(...element.childNodes)
       }
     } catch {
@@ -63,21 +67,21 @@ function checkLinks(root, id, outgoing) {
   }
 }
 
-function References({ id, contentRef }) {
+function References({ article, contentRef }) {
   const [links, setLinks] = useState(null)
   useEffect(() => {
     let cancelled = false
-    seriesApi.links(id).then(result => {
+    seriesApi.links(article.id).then(result => {
       if (cancelled || !contentRef.current || !Array.isArray(result?.outgoing)) return
       const outgoing = published(result.outgoing)
       const incoming = published(result.incoming)
-      checkLinks(contentRef.current, id, outgoing)
+      checkLinks(contentRef.current, article, outgoing)
       if (incoming.length || outgoing.length) setLinks({ outgoing, incoming })
     }).catch(() => {
       // 引用索引不可用时保留已渲染的正文，不推断链接失效。
     })
     return () => { cancelled = true }
-  }, [id, contentRef])
+  }, [article, contentRef])
 
   if (!links) return null
   return (
@@ -110,7 +114,7 @@ export default function ArticleConnections({ article, series, collections, compl
       </div>
       <SeriesNavigation article={article} series={series} collections={collections} />
       <ArticleConcepts article={article} />
-      <References id={article.id} contentRef={contentRef} />
+      <References article={article} contentRef={contentRef} />
     </>
   )
 }

@@ -29,10 +29,7 @@ def _target(href: str, source_id: str, domain: str) -> str | None:
     except ValueError:
         return None
     path = unquote(url.path).rstrip("/")
-    if not path.startswith("/articles/"):
-        return None
-    key = path.removeprefix("/articles/")
-    return key if key and "/" not in key and key != source_id else None
+    return path if re.fullmatch(r"/(?:articles|posts)/[^/]+", path) else None
 
 
 class _ArticleLinks(HTMLParser):
@@ -72,7 +69,7 @@ class _ArticleLinks(HTMLParser):
 
 @lru_cache(maxsize=512)
 def _outbound(path: Path, version: tuple, domain: str) -> tuple[str, ...]:
-    """缓存每个文件版本的目标 ID，保留首次出现顺序，不缓存正文或公开状态。"""
+    """缓存每个文件版本的目标路径，保留首次出现顺序，不缓存正文或公开状态。"""
     body = repo._frontmatter_load_file(path).content
     scanner = _ArticleLinks(path.stem, domain)
     scanner.feed(_parser.render(body))
@@ -82,18 +79,24 @@ def _outbound(path: Path, version: tuple, domain: str) -> tuple[str, ...]:
 
 def _collect(article_id: str, articles: dict) -> dict:
     domain = get_settings().domain.strip().lower().removeprefix("www.") or "siabao.top"
+    # 只缓存链接原文。每次按当前可见文章归并新旧地址，避免改名或下线留下失效引用。
+    paths = {f"/articles/{key}": key for key in articles}
+    paths.update({unquote(article.public_path): key for key, article in articles.items()})
     outgoing, incoming = [], []
     for key, article in articles.items():
         path = repo.POSTS_DIR / f"{key}.md"
         try:
             stat = path.stat()
             version = (article.updated_at, stat.st_mtime_ns, stat.st_size, stat.st_ino)
-            targets = _outbound(path, version, domain)
+            targets = dict.fromkeys(
+                paths[url] for url in _outbound(path, version, domain)
+                if url in paths and paths[url] != key
+            )
         except (OSError, ValueError, AssertionError):
             # 单篇正文丢失或 HTML 声明损坏不能阻止其它文章返回引用。
             continue
         if key == article_id:
-            outgoing = [articles[target] for target in targets if target in articles]
+            outgoing = [articles[target] for target in targets]
         elif article_id in targets:
             incoming.append(article)
     return {"outgoing": outgoing, "incoming": incoming}

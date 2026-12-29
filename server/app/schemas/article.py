@@ -67,6 +67,7 @@ class ArticleListItem(BaseModel):
     """Article list item schema (without content for list views)."""
 
     id: str
+    public_path: str | None = None
     title: str
     slug: str
     excerpt: str | None = None
@@ -91,6 +92,7 @@ class ArticleResponse(ArticleBase):
     """Article response schema (full content)."""
 
     id: str
+    public_path: str | None = None
     published_at: datetime | None = None
     updated_at: datetime
     created_at: datetime

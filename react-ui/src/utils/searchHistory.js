@@ -27,7 +27,7 @@ export function clearSearches() {
   } catch { /* 未授权存储 */ }
 }
 
-export function articleMatchPath({ id, match_heading_index: section }) {
+export function articleMatchPath({ id, public_path: path, match_heading_index: section }) {
   const anchor = Number.isInteger(section) && section >= 0 ? '#section-' + section : ''
-  return '/articles/' + encodeURIComponent(id) + anchor
+  return (path || '/articles/' + encodeURIComponent(id)) + anchor
 }

@@ -4,7 +4,7 @@
  */
 
 import { Link } from 'react-router-dom'
-import { Github, Monitor } from 'lucide-react'
+import { Github, Monitor, Rss } from 'lucide-react'
 import { useTheme } from '../../hooks/useTheme'
 import './Footer.css'
 
@@ -77,6 +77,9 @@ export default function Footer() {
                 aria-label='Gitee'
               >
                 <GiteeIcon size={20} />
+              </a>
+              <a href='/rss.xml' aria-label='RSS 订阅' title='RSS 订阅'>
+                <Rss size={20} aria-hidden='true' />
               </a>
             </div>
           </div>

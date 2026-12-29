@@ -68,6 +68,77 @@ afterEach(() => {
 })
 
 describe('文章详情', () => {
+  it('可读链接和旧链接共享收藏 ID、标题、分享地址及章节锚点，离开后清除文章元数据', async () => {
+    const path = '/posts/' + encodeURIComponent('我的文章')
+    const row = { ...article, public_path: path, slug: '我的文章', content: '## 步骤\n\n今天的正文' }
+    const calls = []
+    vi.stubGlobal('fetch', async url => {
+      const target = url.split('?')[0]
+      calls.push(target)
+      if (target === '/api/articles') return success({ articles: [row], total: 1 })
+      if (target === '/api/articles/guide') return success(row)
+      if (target.endsWith('/views')) return success({ views: 1 })
+      return success([])
+    })
+    const router = createMemoryRouter([
+      { path: '/articles/:id', element: <ArticleDetail /> },
+      { path: '/posts/:slug', element: <ArticleDetail /> },
+      { path: '/', element: <div>首页</div> },
+    ], { initialEntries: [path + '?series=notes#section-0'] })
+    render(<RouterProvider router={router} />)
+    await screen.findByText('今天的正文')
+    expect(document.title).toContain('写作指南')
+    expect(document.querySelector('link[rel="canonical"]').href).toBe(location.origin + path)
+    expect(calls.filter(target => target === '/api/articles')).toHaveLength(1)
+    expect(calls).toContain('/api/articles/guide/views')
+    expect(screen.getByRole('link', { name: 'RSS 订阅' })).toHaveAttribute('href', '/rss.xml')
+    fireEvent.click(readingButton('收藏'))
+    await act(() => router.navigate('/articles/guide?series=notes#section-0'))
+    await screen.findByText('今天的正文')
+    expect(readingButton('已收藏')).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByTitle('分享文章'))
+    expect(screen.getByDisplayValue(location.origin + path + '#section-0')).toBeInTheDocument()
+    await act(() => router.navigate('/'))
+    expect(document.title).toBe("SiaBao's Blog")
+    expect(document.querySelector('link[rel="canonical"]')).toBeNull()
+  })
+
+  it('直达静态文章后在详情接口返回前退出，不遗留文章预览', async () => {
+    const link = document.createElement('link')
+    link.setAttribute('data-public', '')
+    link.rel = 'canonical'
+    link.href = 'https://www.siabao.top/posts/guide'
+    document.head.append(link)
+    document.title = "旧正文 · SiaBao's Blog"
+    try {
+      vi.stubGlobal('fetch', () => new Promise(() => {}))
+      const router = createMemoryRouter([
+        { path: '/articles/:id', element: <ArticleDetail /> },
+        { path: '/', element: <div>首页</div> },
+      ], { initialEntries: ['/articles/guide'] })
+      render(<RouterProvider router={router} />)
+      await act(() => router.navigate('/'))
+      expect(link.isConnected).toBe(false)
+      expect(document.title).toBe("SiaBao's Blog")
+    } finally {
+      link.remove()
+      document.title = "SiaBao's Blog"
+    }
+  })
+
+  it('未知标识不会作为文章 ID 请求，避免打开同名草稿', async () => {
+    const requests = []
+    vi.stubGlobal('fetch', async url => {
+      requests.push(url.split('?')[0])
+      return success({ articles: [], total: 0 })
+    })
+    const router = createMemoryRouter([{ path: '/posts/:slug', element: <ArticleDetail /> }],
+      { initialEntries: ['/posts/missing'] })
+    render(<RouterProvider router={router} />)
+    expect(await screen.findByText(/文章不存在/)).toBeInTheDocument()
+    expect(requests).toEqual(['/api/articles'])
+  })
+
   it('多专栏文章保留所选专栏与编号，上一篇、下一篇跳过草稿', async () => {
     const first = { ...article, id: 'first', title: '第一讲' }
     const last = { ...article, id: 'last', title: '第三讲' }

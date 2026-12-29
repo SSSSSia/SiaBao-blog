@@ -4,7 +4,7 @@ import { seriesApi } from '../../api/series'
 
 export const seriesPath = slug => '/series/' + encodeURIComponent(slug)
 export const articlePath = (article, slug) =>
-  '/articles/' + encodeURIComponent(article.id) + (slug ? '?series=' + encodeURIComponent(slug) : '')
+  (article.public_path || '/articles/' + encodeURIComponent(article.id)) + (slug ? '?series=' + encodeURIComponent(slug) : '')
 
 export function published(items) {
   return Array.isArray(items)

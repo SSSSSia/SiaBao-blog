@@ -58,7 +58,7 @@ export default function ArticleCard({ article, featured = false, query, to, onCl
   } = article
 
   const routeId = resolveArticleRouteId(article)
-  const articleUrl = routeId ? `/articles/${encodeURIComponent(routeId)}` : '/articles'
+  const articleUrl = article.public_path || (routeId ? `/articles/${encodeURIComponent(routeId)}` : '/articles')
   const summary = query && article.match_excerpt ? article.match_excerpt : excerpt
 
   const categoryName = nameOf(category)

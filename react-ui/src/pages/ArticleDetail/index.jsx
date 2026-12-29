@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from 'react'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import dayjs from 'dayjs'
 import {
   ArrowLeft,
@@ -29,6 +29,7 @@ import { isArticleLiked, addLike, removeLike } from '../../utils/likeStorage'
 import { prepareArticle } from './articleContent'
 import useReadingProgress from './useReadingProgress'
 import ArticleOutline from './ArticleOutline'
+import ArticleMetadata from './ArticleMetadata'
 import ReadingBody from './ReadingBody'
 import { LibraryActions, ReadingControls, ReadingResume } from './ReadingControls'
 import './ArticleDetail.css'
@@ -130,12 +131,63 @@ function recommend(article, catalog) {
     .map(({ item }) => item)
 }
 
-export default function ArticleDetail() {
-  const { id } = useParams()
-  return <ArticlePage key={id} id={id} />
+function LoadingArticle() {
+  return (
+    <div className='page article-detail-page'>
+      <Header />
+      <main className='main article-detail-main'>
+        <div className='container'>
+          <ArticleDetailSkeleton />
+        </div>
+      </main>
+      <Footer />
+    </div>
+  )
 }
 
-function ArticlePage({ id }) {
+function ArticleFailure({ notFound, retry }) {
+  return (
+    <div className='page article-detail-page'>
+      <Header />
+      <main className='main article-detail-main article-detail-error-main'>
+        <div className='container article-detail-error-container'>
+          <div className='empty-state'>
+            <p role='alert'>{notFound ? '文章不存在或已下线' : '文章加载失败，请稍后重试。'}</p>
+            {!notFound && (
+              <button type='button' className='btn btn-primary' onClick={retry}>
+                重试
+              </button>
+            )}
+            <Link to='/articles' className='btn'>
+              返回文章列表
+            </Link>
+          </div>
+        </div>
+      </main>
+    </div>
+  )
+}
+
+export default function ArticleDetail() {
+  const { id, slug } = useParams()
+  const path = slug && '/posts/' + encodeURIComponent(slug)
+  // 直达静态页时已知 ID，无需先等待目录。站内跳转则复用已加载的公开目录。
+  const initial = document.getElementById('root')?.dataset
+  const direct = path && initial?.articlePath === path ? initial.articleId : null
+  const catalog = usePublicCatalog(!!path && !direct)
+  const key = id || direct || catalog.data?.articles.find(item => item.public_path === path)?.id
+  // 即使详情尚未返回就离开，也要撤下服务器写入的标题和预览。
+  useLayoutEffect(() => () => {
+    document.title = "SiaBao's Blog"
+    document.head.querySelectorAll('[data-public]').forEach(node => node.remove())
+  }, [key])
+  if (key) return <ArticlePage key={key} id={key} path={path} />
+  if (catalog.isPending) return <LoadingArticle />
+  return <ArticleFailure notFound={!catalog.isError} retry={() => catalog.refetch()} />
+}
+
+function ArticlePage({ id, path }) {
+  const { hash } = useLocation()
   const [, startTransition] = useTransition()
   const { theme } = useTheme()
   const navigate = useNavigate()
@@ -180,7 +232,7 @@ function ArticlePage({ id }) {
         if (response.error) throw response.error
 
         const currentArticle = response.data
-        if (!currentArticle) return
+        if (!currentArticle || (path && currentArticle.public_path !== path)) return
 
         const body = await prepareArticle(currentArticle)
         if (cancelled) return
@@ -219,7 +271,7 @@ function ArticlePage({ id }) {
 
     loadArticle()
     return () => { cancelled = true }
-  }, [id, retryCount])
+  }, [id, path, retryCount])
 
   // 渲染 Mermaid 图表
   useEffect(() => {
@@ -415,20 +467,7 @@ function ArticlePage({ id }) {
     )
   }, [])
 
-  if (loading) {
-    return (
-      <div className='page article-detail-page'>
-        <Header />
-        <main className='main article-detail-main'>
-          <div className='container'>
-            <ArticleDetailSkeleton />
-          </div>
-        </main>
-        <Footer />
-      </div>
-    )
-  }
-
+  if (loading) return <LoadingArticle />
   if (error || !article) {
     const notFound = !error || error.status === 404 || error.code === ResponseCode.NOT_FOUND
     const retry = () => {
@@ -436,32 +475,14 @@ function ArticlePage({ id }) {
       setLoading(true)
       setRetryCount((count) => count + 1)
     }
-    return (
-      <div className='page article-detail-page'>
-        <Header />
-        <main className='main article-detail-main article-detail-error-main'>
-          <div className='container article-detail-error-container'>
-            <div className='empty-state'>
-              <p role='alert'>{notFound ? '文章不存在或已下线' : '文章加载失败，请稍后重试。'}</p>
-              {!notFound && (
-                <button type='button' className='btn btn-primary' onClick={retry}>
-                  重试
-                </button>
-              )}
-              <Link to='/articles' className='btn'>
-                返回文章列表
-              </Link>
-            </div>
-          </div>
-        </main>
-      </div>
-    )
+    return <ArticleFailure notFound={notFound} retry={retry} />
   }
 
   const readingTime = prepared.readingTime
   const collections = items?.filter(item => item.articles.some(entry => entry.id === article.id)) || []
   const selectedSeries = collections.find(item => item.slug === params.get('series')) || collections[0]
-  const shareUrl = window.location.href
+  const publicPath = article.public_path || '/articles/' + encodeURIComponent(id)
+  const shareUrl = new URL(publicPath + hash, window.location.origin).href
   const publishedDate = getPublishedDate(article)
   const updated = dayjs(article.updated_at || article.updatedAt || null)
 
@@ -474,6 +495,7 @@ function ArticlePage({ id }) {
       className={`page article-detail-page reading-${settings.width}${focused ? ' is-focused' : ''}`}
       style={{ '--reading-size': `${settings.fontSize}px` }}
     >
+      <ArticleMetadata article={article} publicPath={publicPath} />
       <Header />
       <div className='reading-progress' role='progressbar' aria-label='阅读进度' aria-valuenow={progress}>
         <span style={{ transform: `scaleX(${progress / 100})` }} />
@@ -606,7 +628,7 @@ function ArticlePage({ id }) {
           </div>
 
           {headings.length > 0 && !focused && (
-            <ArticleOutline headings={headings} current={activeHeading} progress={progress} />
+            <ArticleOutline publicPath={publicPath} headings={headings} current={activeHeading} progress={progress} />
           )}
         </div>
       </main>

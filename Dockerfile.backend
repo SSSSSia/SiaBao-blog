@@ -23,6 +23,10 @@ COPY server/requirements.txt server/pyproject.toml ./
 RUN --mount=type=cache,target=/root/.cache/pip \
     pip install -i https://pypi.tuna.tsinghua.edu.cn/simple -r requirements.txt
 
+# 在同一镜像中固定前端入口与共享编译器，避免跨版本引用旧的资源。
+COPY react-ui/dist/index.html ./templates/index.html
+COPY react-ui/dist/_server/markdown.js ./templates/_server/markdown.js
+
 # 复制源代码
 COPY server/app/ ./app/
 # 复制公共文件目录（包含上传的图片）

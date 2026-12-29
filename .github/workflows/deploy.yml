@@ -44,6 +44,18 @@ jobs:
           npm run lint
           npm run test -- --run
 
+      - name: Build frontend
+        working-directory: react-ui
+        run: npm run build
+
+      - name: Verify dist produced
+        run: |
+          if [ ! -s react-ui/dist/index.html ] || [ ! -s react-ui/dist/_server/markdown.js ]; then
+            echo "::error::缺少前端入口或公开页渲染脚本"
+            exit 1
+          fi
+          echo "dist 文件数：$(find react-ui/dist -type f | wc -l)"
+
       # 与 Dockerfile.backend 使用相同的 Python 版本和依赖清单。
       - name: Setup Python
         uses: actions/setup-python@v6
@@ -62,18 +74,6 @@ jobs:
         run: |
           python -m pip install -r requirements.txt
           python -m pytest -q
-
-      - name: Build frontend
-        working-directory: react-ui
-        run: npm run build
-
-      - name: Verify dist produced
-        run: |
-          if [ ! -d react-ui/dist ] || [ -z "$(ls -A react-ui/dist 2>/dev/null)" ]; then
-            echo "::error::react-ui/dist 为空，构建失败"
-            exit 1
-          fi
-          echo "dist 文件数：$(find react-ui/dist -type f | wc -l)"
 
       # ===== 2. 通过同一条 SSH 通道发送已测试的提交与对应的前端产物 =====
       # 不再用 ssh-keyscan（它拿到不全的密钥类型时返回非 0，配合 set -e 会误杀部署）。
@@ -157,7 +157,7 @@ jobs:
             echo "✓ Code repository updated to $expected"
 
             # 确认前端构建产物已就位（由上一步 rsync 同步）
-            if [ ! -d "$PROJECT_DIR/react-ui/dist" ] || [ -z "$(ls -A "$PROJECT_DIR/react-ui/dist" 2>/dev/null)" ]; then
+            if [ ! -s "$PROJECT_DIR/react-ui/dist/index.html" ] || [ ! -s "$PROJECT_DIR/react-ui/dist/_server/markdown.js" ]; then
               echo "❌ Error: react-ui/dist not found on server. rsync step may have failed."
               exit 1
             fi
@@ -233,4 +233,7 @@ jobs:
               exit 1
             fi
 
+            echo "Checking public XML feeds..."
+            docker compose -f docker-compose.prod.yml --env-file "$PROJECT_DIR/server/.env" exec -T backend python -c "import urllib.request as http, xml.etree.ElementTree as xml; [xml.parse(http.urlopen('http://127.0.0.1:5000/' + file, timeout=15)) for file in ('rss.xml', 'sitemap.xml')]"
+            echo "Public feeds check passed"
             echo "=== Deployment Complete ==="

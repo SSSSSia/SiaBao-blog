@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from app.api import articles, auth, comments, explore, health, series, site_config, upload
+from app.api import articles, auth, comments, explore, health, publication, series, site_config, upload
 from app.core.config import get_settings
 from app.core.exceptions import register_exception_handlers
 
@@ -32,6 +32,9 @@ async def lifespan(app: FastAPI):
     import asyncio
 
     from app.services import github_trending_service
+    from app.services.publication import refresh_publication
+
+    await refresh_publication()
 
     # Preheat the Explore GitHub trending cache (best-effort, never crashes startup)
     if settings.explore_github_enabled:
@@ -86,7 +89,7 @@ app.add_middleware(
 )
 
 # Include routers
-# Include routers
+app.include_router(publication.router)
 app.include_router(health.router)
 app.include_router(auth.router, prefix="/api")
 app.include_router(articles.router, prefix="/api")

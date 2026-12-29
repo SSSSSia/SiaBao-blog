@@ -86,6 +86,7 @@ function App() {
               <Route path='/about' element={<About />} />
               <Route path='/articles' element={<ArticleList />} />
               <Route path='/articles/:id' element={<ArticleDetail />} />
+              <Route path='/posts/:slug' element={<ArticleDetail />} />
               <Route path='/category/:slug' element={<Category />} />
               <Route path='/tag/:slug' element={<Tag />} />
               <Route path='/search' element={<Search />} />

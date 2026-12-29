@@ -16,6 +16,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Literal
+from urllib.parse import quote
 from uuid import uuid4
 
 import frontmatter
@@ -350,11 +351,29 @@ def has_article_file(article_id: str) -> bool:
         return False
 
 
+def public_index(index: dict | None = None) -> dict[str, dict]:
+    """调用方持有索引锁。仅公开且有正文的文章可以获得链接，历史冲突回退到 ID。"""
+    rows = {
+        key: row for key, row in (_load_index() if index is None else index).items()
+        if row.get("status") == "published" and has_article_file(key)
+    }
+    counts = Counter(row.get("slug") for row in rows.values())
+    result = {}
+    for key, row in rows.items():
+        slug = row.get("slug") or ""
+        readable = slug and counts[slug] == 1 and all(c.isalnum() or c in "-_" for c in slug)
+        path = "/posts/" + quote(slug) if readable else "/articles/" + quote(key, safe="")
+        result[key] = {**row, "public_path": path}
+    return result
+
+
 async def article_metadata(
     status: str | None = "published", *, require_file: bool = True,
 ) -> list[dict]:
     """列表、聚合和公开索引使用相同的可见性条件，不读取正文。"""
     async with _index_lock:
+        if require_file and status == "published":
+            return list(public_index().values())
         rows = list(_load_index().values())
     return [
         item for item in rows
@@ -393,6 +412,13 @@ async def get_article_by_id(article_id: str) -> dict | None:
     async with _index_lock:
         index_data = _load_index()
         article_meta = index_data.get(article_id)
+        if article_meta and article_meta.get("status") == "published":
+            # 详情只需核对同名标识，避免逐篇访问所有正文文件。
+            matching = {
+                key: row for key, row in index_data.items()
+                if row.get("slug") == article_meta.get("slug")
+            }
+            article_meta = public_index(matching).get(article_id)
 
     # 未收录的 Markdown 交由离线校验处理，读取详情不能改写索引或发布文章。
     if not article_meta:
@@ -428,10 +454,9 @@ async def get_article_by_slug(slug: str) -> dict | None:
     """Get article by slug."""
     async with _index_lock:
         index_data = _load_index()
-        for article_id, meta in index_data.items():
-            if meta.get("slug") == slug:
-                return await get_article_by_id(article_id)
-    return None
+        matches = [key for key, row in index_data.items() if row.get("slug") == slug]
+    # 详情读取也需要索引锁，先释放再读取。历史重名不能指向任意一篇。
+    return await get_article_by_id(matches[0]) if len(matches) == 1 else None
 
 
 async def create_article(article_data: dict, temp_article_id: str | None = None) -> dict:
@@ -874,6 +899,8 @@ async def search_articles(
     """
     async with _index_lock:
         index_data = _load_index()
+        if status == "published":
+            index_data = public_index(index_data)
         articles = list(index_data.values())
 
     # Filter by status

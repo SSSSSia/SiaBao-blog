@@ -1,0 +1,48 @@
+/* 禁用脚本或交互阅读页加载前，也能完整阅读正文。 */
+#public-reader {
+  color-scheme: light dark;
+  max-width: 48rem;
+  margin: auto;
+  padding: 0 clamp(1.25rem, 5vw, 2.5rem) 4rem;
+  font: 17px/1.85 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+#public-reader nav {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 1.3rem 0;
+  margin-bottom: 3.5rem;
+  border-bottom: 1px solid #8884;
+}
+#public-reader nav a:first-child { font-size: 1.4rem; letter-spacing: -.04em; font-weight: 650; }
+#public-reader nav a { font-size: .95rem; text-decoration: none; }
+#public-reader a { color: inherit; text-underline-offset: .24em; text-decoration: underline; }
+#public-reader a:hover { text-decoration-color: #a280c9; }
+#public-reader .published { font-size: .9rem; opacity: .75; margin: .8rem 0 2.5rem; }
+#public-reader h1 { font-size: clamp(1.7rem, 4vw, 2.3rem); letter-spacing: -.03em; }
+#public-reader :is(h1,h2,h3,h4,h5,h6) { line-height: 1.45; margin: 1.8em 0 .65em; }
+#public-reader :is(p,ol,ul,table,pre,blockquote) { margin: 1.2em 0; }
+#public-reader :is(ol,ul) { padding-left: 1.6em; list-style: revert; }
+#public-reader img { max-width: 100%; height: auto; }
+#public-reader blockquote { padding-left: 1.1rem; border-left: .2rem solid #c8a8e9; }
+#public-reader :is(pre,table) { display: block; max-width: 100%; overflow-x: auto; }
+#public-reader pre { padding: 1rem; font-size: .95rem; background: #89849812; }
+#public-reader table { border-collapse: collapse; font-size: .95rem; overflow-wrap: normal; }
+#public-reader table :is(th,td) { min-width: 7em; }
+#public-reader table code { white-space: nowrap; }
+#public-reader :is(th,td) { border: 1px solid #8885; padding: .3em .7em; }
+#public-reader footer { margin: 4rem 0; }
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme]), html:not([data-theme]) body {
+    --color-gray-800: #dcdbe3;
+    --color-gray-600: #bdbbc6;
+    --bg-primary: #161619;
+    --bg-secondary: #27272b;
+    --bg-tertiary: #47464d;
+    --text-primary: #efeff2;
+    background: #161619;
+    color: #efeff2;
+    color-scheme: dark;
+  }
+}
