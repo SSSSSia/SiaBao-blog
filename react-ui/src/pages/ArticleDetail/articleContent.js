@@ -1,9 +1,9 @@
 import { estimateReadingTime, renderMarkdown } from '../../utils/markdown'
 
 // 在惰性的文档片段中增强已经过 DOMPurify 清理的正文，不改写 Markdown 源文。
-export function prepareArticle(article) {
+export async function prepareArticle(article) {
   const template = document.createElement('template')
-  template.innerHTML = renderMarkdown(article?.content || '').__html
+  template.innerHTML = (await renderMarkdown(article.content)).__html
   const fragment = template.content
   const headings = []
   const sections = []

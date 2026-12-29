@@ -8,7 +8,7 @@
  * - 自动保存草稿
  */
 
-import { useState, useEffect, useRef, useMemo } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { X } from 'lucide-react'
 import { uploadImage } from '../../api/upload'
 import { toast } from 'react-toastify'
@@ -330,24 +330,31 @@ function MarkdownEditor({
     },
   ]
 
-  // 使用 useMemo 缓存渲染后的 HTML
-  const renderedHtml = useMemo(() => {
-    if (!debouncedContent) {
-      return null
-    }
-    return renderMarkdown(debouncedContent)
-  }, [debouncedContent])
+  // 关闭的预览不下载公式或语法模块，迟到的异步渲染也不能覆盖新输入。
+  const [preview, setPreview] = useState(null)
+  const previewOpen = showPreview || isMobileFullscreen
+  useEffect(() => {
+    if (!previewOpen || !debouncedContent) return
+    let cancelled = false
+    renderMarkdown(debouncedContent).then(html => {
+      if (!cancelled) setPreview({ source: debouncedContent, html })
+    })
+    return () => { cancelled = true }
+  }, [debouncedContent, previewOpen])
 
   // 渲染预览内容（使用专业的 Markdown 渲染器）
   const renderPreview = () => {
-    if (!renderedHtml) {
+    if (!content) {
       return <div className='preview-empty'>暂无内容</div>
     }
 
+    if (preview?.source !== debouncedContent) {
+      return <div className='preview-empty'>正在渲染预览…</div>
+    }
     return (
       <div
         className='preview-content prose'
-        dangerouslySetInnerHTML={renderedHtml}
+        dangerouslySetInnerHTML={preview.html}
       />
     )
   }

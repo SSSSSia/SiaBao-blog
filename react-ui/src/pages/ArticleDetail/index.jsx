@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react'
+import { useCallback, useEffect, useRef, useState, useTransition } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import dayjs from 'dayjs'
 import {
@@ -148,7 +148,7 @@ function ArticlePage({ id }) {
   const [lightboxState, setLightboxState] = useState({ isOpen: false, svgHtml: '' })
 
   const contentRef = useRef(null)
-  const prepared = useMemo(() => prepareArticle(article), [article])
+  const [prepared, setPrepared] = useState({ headings: [], sections: [] })
   const { headings, titleId } = prepared
   const { activeHeading, progress, resume, continueReading, dismissResume } =
     useReadingProgress(id, contentRef, prepared)
@@ -164,6 +164,9 @@ function ArticlePage({ id }) {
         const currentArticle = response.data
         if (!currentArticle) return
 
+        const body = await prepareArticle(currentArticle)
+        if (cancelled) return
+        setPrepared(body)
         setArticle(currentArticle)
         setLikeCount(currentArticle.stats?.likes || 0)
         setViewCount(currentArticle.stats?.views || 0)
@@ -276,7 +279,7 @@ function ArticlePage({ id }) {
         mermaid.initialize({
           startOnLoad: false,
           theme: theme === 'dark' ? 'dark' : 'default',
-          securityLevel: 'loose',
+          securityLevel: 'strict',
           flowchart: {
             nodeSpacing: 30,
             rankSpacing: 45,
