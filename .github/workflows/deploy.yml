@@ -75,6 +75,15 @@ jobs:
           python -m pip install -r requirements.txt
           python -m pytest -q
 
+      # 使用临时容器检查开发网关。无需访问真实文章、生产配置或证书。
+      - name: Validate development gateway
+        run: |
+          docker compose -f docker-compose.yml config --quiet
+          docker run --rm --network none \
+            --add-host frontend:127.0.0.1 --add-host backend:127.0.0.1 \
+            -v "$PWD/docker/nginx/nginx.http-only.conf:/etc/nginx/nginx.conf:ro" \
+            nginx:alpine nginx -t
+
       # ===== 2. 通过同一条 SSH 通道发送已测试的提交与对应的前端产物 =====
       # 不再用 ssh-keyscan（它拿到不全的密钥类型时返回非 0，配合 set -e 会误杀部署）。
       # 改用 StrictHostKeyChecking=accept-new：首次连接自动记录指纹，之后指纹若变化
