@@ -213,3 +213,32 @@ async def test_null_legacy_metadata_and_empty_query_keep_list_compatibility(clie
     result = await _search(client, "")
     assert result["total"] == 1
     assert result["articles"][0]["tags"] == []
+
+async def test_public_aggregates_only_count_readable_articles_and_deduplicate_tags(client):
+    await _publish("x", category="公开", tags=["RAG", "RAG", "C++"])
+    await _publish("y", category="公开", tags=["RAG"])
+    await _publish("z", category="私有", tags=["私有"], status="draft")
+    missing = await _publish("gone", category="缺失", tags=["失效"])
+    (repo.POSTS_DIR / f"{missing['id']}.md").unlink()
+
+    data = (await client.get("/api/articles/facets")).json()["data"]
+    assert data["total"] == 2
+    assert data["categories"] == [{"name": "公开", "count": 2}]
+    assert data["tags"] == [{"name": "C++", "count": 1}, {"name": "RAG", "count": 2}]
+    assert (await client.get("/api/articles/categories")).json()["data"]["categories"] == ["公开"]
+    assert (await client.get("/api/articles/tags")).json()["data"]["tags"] == data["tags"]
+    assert (await client.get("/api/articles/facets?admin=1")).status_code == 401
+
+
+async def test_tag_and_category_filtering_precede_server_pagination(client):
+    one = await _publish("one", category="知识", tags=["C++"])
+    two = await _publish("two", category="知识", tags=["C++", "特殊"])
+    await _publish("other", category="知识", tags=["C"])
+    await _publish("miss", category="其他", tags=["C++"])
+    ids = set()
+    for page in (1, 2):
+        query = {"category": "知识", "tag": "C++", "page": page, "page_size": 1}
+        data = (await client.get("/api/articles", params=query)).json()["data"]
+        assert data["total"] == 2
+        ids.add(data["articles"][0]["id"])
+    assert ids == {one["id"], two["id"]}

@@ -1,21 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import dayjs from 'dayjs'
-import { articleApi } from '../../api/articles'
-import { createCatalog } from '../../utils/articleCatalog'
+import { usePublicCatalog, usePublicSearch } from '../../queries/publicArticles'
 import { filterArticles, filterParam, resolveFilter } from './filters'
-
-// 列表、侧栏和排序共用一份公开元数据。搜索接口返回的统计量是占位值。
-async function getPublished(query, cancelled) {
-  const items = []
-  const fetchPage = query ? articleApi.search : articleApi.getList
-  for (let page = 1; ; page++) {
-    const { articles, total } = await fetchPage({ ...query, status: 'published', page, pageSize: 1000 })
-    if (cancelled()) return []
-    items.push(...articles)
-    if (!articles.length || !(items.length < total)) break
-  }
-  return items.filter(item => item.status === 'published')
-}
 
 function publishedDate(item) {
   return item.publishedAt || item.published_at || item.updatedAt || item.updated_at || null
@@ -27,42 +13,19 @@ export function monthLabel(item) {
 }
 
 export default function useArticleResults({ query, category, tag, sort, view, libraryIds }) {
-  const [catalog, setCatalog] = useState(null)
-  const [search, setSearch] = useState(null)
-  const [attempt, setAttempt] = useState(0)
+  const catalogQuery = usePublicCatalog()
+  const searchQuery = usePublicSearch(query)
+  const catalog = catalogQuery.data
   const selectedCategory = resolveFilter(catalog?.categories, category)
   const selectedTag = resolveFilter(catalog?.tags, tag)
-  const key = JSON.stringify([query, attempt])
-
-  useEffect(() => {
-    let cancelled = false
-    getPublished(null, () => cancelled).then(articles => {
-      if (!cancelled) setCatalog(createCatalog(articles))
-    }).catch(() => {
-      if (!cancelled) setCatalog({ failed: true })
-    })
-    return () => { cancelled = true }
-  }, [attempt])
-
-  // 每个关键词仅加载一次完整命中集，切换分类和标签可直接重算篇数，不重复请求正文搜索。
-  useEffect(() => {
-    if (!query) return
-    let cancelled = false
-    getPublished({ q: query }, () => cancelled).then(articles => {
-      if (!cancelled) setSearch({ key, articles })
-    }).catch(() => {
-      if (!cancelled) setSearch({ key, failed: true })
-    })
-    return () => { cancelled = true }
-  }, [query, key])
-
-  const current = query ? (search?.key === key ? search : null) : catalog
+  const matches = searchQuery.data
   const source = useMemo(() => {
-    if (!catalog?.articles || !current?.articles) return []
-    const rows = current.articles.filter(item => catalog.stats.has(item.id) &&
-      (!libraryIds || libraryIds.has(String(item.id))))
-    return query ? rows.map(item => ({ ...item, stats: catalog.stats.get(item.id) || item.stats })) : rows
-  }, [catalog, current, libraryIds, query])
+    if (!catalog) return []
+    // 搜索仅提供命中片段；以公开目录确认文章仍存在，并补上实际浏览和点赞统计。
+    const rows = query ? (matches || []).filter(item => catalog.stats.has(item.id))
+      .map(item => ({ ...item, stats: catalog.stats.get(item.id) || item.stats })) : catalog.articles
+    return libraryIds ? rows.filter(item => libraryIds.has(String(item.id))) : rows
+  }, [catalog, matches, libraryIds, query])
 
   const selection = useMemo(() => ({ category: selectedCategory, tag: selectedTag }),
     [selectedCategory, selectedTag])
@@ -93,11 +56,11 @@ export default function useArticleResults({ query, category, tag, sort, view, li
     articles, source, selection, paramsFor,
     categories: filtered.categories,
     tags: filtered.tags,
-    failed: catalog?.failed || current?.failed,
-    loading: !catalog || !current,
+    failed: catalogQuery.isError || (!!query && searchQuery.isError),
+    loading: catalogQuery.isPending || (!!query && searchQuery.isPending),
     retry: () => {
-      if (catalog?.failed) setCatalog(null)
-      setAttempt(n => n + 1)
+      if (catalogQuery.isError) void catalogQuery.refetch()
+      if (query && searchQuery.isError) void searchQuery.refetch()
     },
   }
 }

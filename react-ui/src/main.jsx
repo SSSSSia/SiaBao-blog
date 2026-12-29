@@ -1,5 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { publicClient, watchPublicChanges } from './queries/publicClient'
 import './index.css'
 import App from './App.jsx'
 
@@ -19,8 +21,13 @@ window.addEventListener('vite:preloadError', (event) => {
   // 错误会自然传播到 retryLazy 的 catch 处理器进行重试/刷新
 })
 
+const stopWatching = watchPublicChanges()
+if (import.meta.hot) import.meta.hot.dispose(stopWatching)
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <App />
+    <QueryClientProvider client={publicClient}>
+      <App />
+    </QueryClientProvider>
   </StrictMode>,
 )

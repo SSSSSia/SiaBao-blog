@@ -1,20 +1,22 @@
-import { useEffect, useState } from 'react'
+import { useMemo } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import Header from '../../components/layout/Header'
 import Footer from '../../components/layout/Footer'
 import ArticleCard from '../../components/article/ArticleCard'
 import Loading from '../../components/ui/Loading'
-import { articleApi } from '../../api/articles'
+import { usePublicCatalog } from '../../queries/publicArticles'
+import { publicClient } from '../../queries/publicClient'
 import { siteConfigApi } from '../../api/siteConfig'
-import { createCatalog } from '../../utils/articleCatalog'
 import { recentReading, seriesProgress, useReadingHistory } from '../../utils/readingLibrary'
 import { articlePath, published, seriesPath, useSeriesCatalog } from '../Series/catalog'
 import './Home.css'
 
 const dateOf = article => article.published_at || article.updated_at || article.created_at || ''
 
-function homeData(articles, config) {
-  const { categories } = createCatalog(articles)
+function homeData(catalog, config) {
+  const articles = published(catalog.articles)
+  const { categories } = catalog
   const byId = new Map(articles.map(item => [item.id, item]))
   const ids = new Set(config.featured_article_ids || [])
   const featured = [...ids].map(id => byId.get(id)).filter(Boolean)
@@ -118,28 +120,23 @@ function SeriesPreview({ items, history }) {
 }
 
 export default function Home() {
-  const [data, setData] = useState(null)
   const history = useReadingHistory()
   const { items } = useSeriesCatalog()
-
-  useEffect(() => {
-    let active = true
-    Promise.all([
-      articleApi.getList({ status: 'published' }),
-      siteConfigApi.getConfig().catch(() => ({})),
-    ]).then(([result, config]) => {
-      if (active) setData(homeData(published(result.articles), config || {}))
-    }).catch(() => { if (active) setData({ failed: true }) })
-    return () => { active = false }
-  }, [])
+  const catalog = usePublicCatalog()
+  const config = useQuery({
+    queryKey: ['site', 'config'],
+    queryFn: () => siteConfigApi.getConfig(),
+  }, publicClient)
+  const data = useMemo(() => catalog.data && homeData(catalog.data, config.data || {}),
+    [catalog.data, config.data])
 
   return (
     <div className='page'>
       <Header />
       <main className='main'>
         <div className='container fade-in'>
-          {!data ? <Loading text='加载中...' /> : data.failed
-            ? <p role='alert'>文章加载失败，请稍后重试。</p>
+          {catalog.isError ? <p role='alert'>文章加载失败，请稍后重试。</p>
+            : !data || config.isPending ? <Loading text='加载中...' />
             : <>
                 <Intro articles={data.articles} categories={data.categories} history={history} />
                 {data.featured.length > 0 && <ArticleSection items={data.featured} featured />}

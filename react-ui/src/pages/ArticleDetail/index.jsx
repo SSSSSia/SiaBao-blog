@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useTransition } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import dayjs from 'dayjs'
 import {
@@ -22,6 +22,7 @@ import { seriesPath, useSeriesCatalog } from '../Series/catalog'
 import ArticleConnections from './ArticleConnections'
 import { useTheme } from '../../hooks/useTheme'
 import { mockComments } from '../../constants/mockData'
+import { usePublicCatalog } from '../../queries/publicArticles'
 import { articleRepository } from '../../repositories/articleRepository'
 import { ResponseCode } from '../../utils/request'
 import { isArticleLiked, addLike, removeLike } from '../../utils/likeStorage'
@@ -113,6 +114,22 @@ const fitMermaidSvgToContent = (svg) => {
   }
 }
 
+// 同标签优先，按匹配数量排序，再由相同分类补齐三篇。
+function recommend(article, catalog) {
+  if (!article || !catalog) return []
+  const tags = new Set((article.tags || []).map(getTagName))
+  const category = getCategorySlug(article)
+  return catalog.articles.filter(item => item.id !== article.id)
+    .map(item => ({
+      item,
+      score: (item.tags || []).filter(tag => tags.has(getTagName(tag))).length,
+    }))
+    .filter(({ item, score }) => score > 0 || (category && getCategorySlug(item) === category))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 3)
+    .map(({ item }) => item)
+}
+
 export default function ArticleDetail() {
   const { id } = useParams()
   return <ArticlePage key={id} id={id} />
@@ -144,7 +161,8 @@ function ArticlePage({ id }) {
   const [error, setError] = useState(null)
   const [retryCount, setRetryCount] = useState(0)
   const [comments, setComments] = useState([])
-  const [relatedArticles, setRelatedArticles] = useState([])
+  const { data: catalog } = usePublicCatalog(article?.status === 'published')
+  const relatedArticles = useMemo(() => recommend(article, catalog), [article, catalog])
   const [lightboxState, setLightboxState] = useState({ isOpen: false, svgHtml: '' })
 
   const contentRef = useRef(null)
@@ -182,62 +200,6 @@ function ArticlePage({ id }) {
             if (!cancelled && !views.error) setViewCount((count) => count + 1)
           } catch (error) {
             console.error('增加浏览量失败:', error)
-          }
-
-          // 加载相关文章（延迟加载，优先显示主要内容）
-          try {
-            await new Promise(resolve => setTimeout(resolve, 100)) // 稍微延迟，让主要内容先渲染
-            if (cancelled) return
-
-            const listResponse = await articleRepository.getArticleList({
-              status: 'published',
-            })
-
-            if (!cancelled && listResponse.data?.length) {
-              const currentTags = (currentArticle.tags || []).map(getTagName)
-              const currentCategory = getCategorySlug(currentArticle)
-
-              // 过滤掉当前文章
-              const otherArticles = listResponse.data.filter(
-                (item) => item.id !== currentArticle.id
-              )
-
-              // 1. 优先找相同标签的文章（按标签匹配数量降序排序）
-              const withTagScores = otherArticles.map(item => {
-                const itemTags = (item.tags || []).map(getTagName)
-                const matchingTags = currentTags.filter(tag => itemTags.includes(tag))
-                return {
-                  article: item,
-                  score: matchingTags.length
-                }
-              }).filter(item => item.score > 0)
-
-              // 按标签匹配数量降序排序
-              withTagScores.sort((a, b) => b.score - a.score)
-              const tagRelated = withTagScores.map(item => item.article)
-
-              // 2. 如果相同标签的文章数量很多（>3），限制为3篇；否则全部展示
-              let related = tagRelated.length > 3 ? tagRelated.slice(0, 3) : tagRelated
-
-              // 3. 如果相同标签的文章不足3篇，用相同分类的文章补充
-              if (related.length < 3) {
-                const categoryRelated = otherArticles.filter(
-                  (item) =>
-                    !related.find(r => r.id === item.id) &&
-                    getCategorySlug(item) === currentCategory
-                )
-                const remaining = 3 - related.length
-                // 如果相同分类的文章也很多，只取需要的数量
-                const toAdd = categoryRelated.length > remaining
-                  ? categoryRelated.slice(0, remaining)
-                  : categoryRelated
-                related = [...related, ...toAdd]
-              }
-
-              if (related.length) startTransition(() => setRelatedArticles(related))
-            }
-          } catch (error) {
-            console.error('加载相关文章失败:', error)
           }
         }
         loadSupplementary()

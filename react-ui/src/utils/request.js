@@ -148,7 +148,7 @@ export async function request(url, options = {}, timeout = DEFAULT_TIMEOUT) {
 
   try {
     // 自动添加 Authorization header（如果有 token）
-    const token = getAuthToken();
+    const token = options.credentials === 'omit' ? null : getAuthToken();
     const headers = {
       'Content-Type': 'application/json',
       ...options.headers,

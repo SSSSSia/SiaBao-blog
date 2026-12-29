@@ -2,6 +2,7 @@
  * 站点配置相关 API
  */
 
+import { refreshAfter } from '../queries/publicClient'
 import { get, put } from '../utils/request'
 
 // API 基础 URL
@@ -25,7 +26,7 @@ export const siteConfigApi = {
    * @returns {Promise}
    */
   updateConfig: (data) => {
-    return put(`${API_BASE}/config`, data)
+    return refreshAfter(put(`${API_BASE}/config`, data))
   },
 
   /**

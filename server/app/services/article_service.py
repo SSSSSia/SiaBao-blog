@@ -44,10 +44,7 @@ from app.services.file_repository import (
     update_article as update_article_in_repo,
 )
 from app.services.file_repository import (
-    get_all_categories as get_all_categories_from_repo,
-)
-from app.services.file_repository import (
-    get_all_tags as get_all_tags_from_repo,
+    get_article_facets as article_facets_from_repo,
 )
 from app.services.file_repository import (
     increment_article_likes,
@@ -72,10 +69,11 @@ async def get_articles(
     page: int = 1,
     page_size: int = 10,
     require_file: bool = False,
+    tag: str | None = None,
 ) -> tuple[list[ArticleListItem], int]:
     """Get list of articles with filtering and pagination (without content)."""
     articles, total = await get_articles_from_repo(
-        status=status, category=category, page=page, page_size=page_size, require_file=require_file
+        status=status, category=category, tag=tag, page=page, page_size=page_size, require_file=require_file
     )
     # Convert to ArticleListItem (without content)
     return [ArticleListItem(**a) for a in articles], total
@@ -182,14 +180,8 @@ async def search_articles(
     return [ArticleSearchItem(**a) for a in articles], total
 
 
-async def get_all_categories() -> list[str]:
-    """Get all unique categories from articles."""
-    return await get_all_categories_from_repo()
-
-
-async def get_all_tags() -> list[dict]:
-    """Get all unique tags with article counts."""
-    return await get_all_tags_from_repo()
+async def get_article_facets(status: str | None = "published", *, admin: bool = False) -> dict:
+    return await article_facets_from_repo(status, require_file=not admin)
 
 
 async def like_article(article_id: str) -> int:

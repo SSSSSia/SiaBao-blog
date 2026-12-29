@@ -11,7 +11,7 @@ import json
 import logging
 import shutil
 import stat
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -350,48 +350,42 @@ def has_article_file(article_id: str) -> bool:
         return False
 
 
+async def article_metadata(
+    status: str | None = "published", *, require_file: bool = True,
+) -> list[dict]:
+    """列表、聚合和公开索引使用相同的可见性条件，不读取正文。"""
+    async with _index_lock:
+        rows = list(_load_index().values())
+    return [
+        item for item in rows
+        if (not status or item.get("status") == status)
+        and (not require_file or has_article_file(item["id"]))
+    ]
+
+
 async def get_articles(
     status: Literal["draft", "published"] | None = None,
     category: str | None = None,
     page: int = 1,
     page_size: int = 10,
     require_file: bool = False,
+    tag: str | None = None,
 ) -> tuple[list[dict], int]:
-    """Get list of articles with filtering and pagination."""
-    async with _index_lock:
-        index_data = _load_index()
-        articles = list(index_data.values())
-
-    # Filter by status
-    if status:
-        articles = [a for a in articles if a.get("status") == status]
-
-    # Filter by category
+    """过滤和排序后再分页，只给当前页填充统计值。"""
+    articles = await article_metadata(status, require_file=require_file)
     if category:
         articles = [a for a in articles if a.get("category") == category]
-
-    if require_file:
-        articles = [a for a in articles if has_article_file(a["id"])]
-
-    # Add stats to each article
-    likes_data = _load_likes()
-    views_data = _load_views()
-    for article in articles:
-        article_id = article.get("id")
-        article["stats"] = {
-            "likes": likes_data.get(article_id, 0) if article_id else 0,
-            "views": views_data.get(article_id, 0) if article_id else 0,
-        }
-
-    # Sort by updated_at descending
-    articles.sort(key=lambda x: x.get("updated_at", ""), reverse=True)
-
-    total = len(articles)
+    if tag:
+        articles = [a for a in articles if tag in (a.get("tags") or [])]
+    articles.sort(key=lambda item: item.get("updated_at") or "", reverse=True)
     start = (page - 1) * page_size
-    end = start + page_size
-    paginated = articles[start:end]
-
-    return paginated, total
+    likes = _load_likes()
+    views = _load_views()
+    rows = [
+        {**item, "stats": {"likes": likes.get(item["id"], 0), "views": views.get(item["id"], 0)}}
+        for item in articles[start:start + page_size]
+    ]
+    return rows, len(articles)
 
 
 async def get_article_by_id(article_id: str) -> dict | None:
@@ -935,31 +929,16 @@ async def search_articles(
     return paginated, total
 
 
-async def get_all_categories() -> list[str]:
-    """Get all unique categories from articles."""
-    async with _index_lock:
-        index_data = _load_index()
-        categories = set()
-        for article in index_data.values():
-            cat = article.get("category")
-            if cat:
-                categories.add(cat)
-        return sorted(list(categories))
+async def get_article_facets(status: str | None = "published", *, require_file: bool = True) -> dict:
+    """按文章数统计，不受列表每页条数限制。同一篇的重复标签只计一次。"""
+    rows = await article_metadata(status, require_file=require_file)
+    categories = Counter(item["category"] for item in rows if item.get("category"))
+    tags = Counter(tag for item in rows for tag in set(item.get("tags") or []) if tag)
 
+    def options(counts: Counter) -> list[dict]:
+        return [{"name": name, "count": count} for name, count in sorted(counts.items())]
 
-async def get_all_tags() -> list[dict]:
-    """Get all unique tags with article counts."""
-    async with _index_lock:
-        index_data = _load_index()
-        tag_counts: dict[str, int] = {}
-        for article in index_data.values():
-            tags = article.get("tags", [])
-            for tag in tags:
-                tag_counts[tag] = tag_counts.get(tag, 0) + 1
-        # Return as sorted list of {name, count}
-        result = [{"name": name, "count": count} for name, count in tag_counts.items()]
-        result.sort(key=lambda x: x["name"])
-        return result
+    return {"total": len(rows), "categories": options(categories), "tags": options(tags)}
 
 
 # ==================== Like Management ====================

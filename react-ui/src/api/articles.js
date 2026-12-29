@@ -1,8 +1,8 @@
 /**
  * 文章相关 API
- * 使用 Mock 数据进行开发
  */
 
+import { refreshAfter } from '../queries/publicClient';
 import { del, download, get, post, put, upload } from '../utils/request';
 
 // API 基础 URL
@@ -35,7 +35,7 @@ export const articleApi = {
       category,
       tag,
       admin: admin ? 1 : undefined,
-    });
+    }, !admin && status === 'published' ? { credentials: 'omit' } : {});
   },
 
   /**
@@ -58,7 +58,7 @@ export const articleApi = {
    * @returns {Promise}
    */
   create: (data) => {
-    return post(`${API_BASE}/articles`, data);
+    return refreshAfter(post(`${API_BASE}/articles`, data));
   },
 
   /**
@@ -68,7 +68,7 @@ export const articleApi = {
    * @returns {Promise}
    */
   update: (article_id, data) => {
-    return put(`${API_BASE}/articles/${article_id}`, data);
+    return refreshAfter(put(`${API_BASE}/articles/${article_id}`, data));
   },
 
   /**
@@ -77,7 +77,7 @@ export const articleApi = {
    * @returns {Promise}
    */
   delete: (article_id) => {
-    return del(`${API_BASE}/articles/${article_id}`);
+    return refreshAfter(del(`${API_BASE}/articles/${article_id}`));
   },
 
   /**
@@ -125,7 +125,7 @@ export const articleApi = {
   import: (file) => {
     const formData = new FormData();
     formData.append('file', file);
-    return upload(`${API_BASE}/articles/import`, formData);
+    return refreshAfter(upload(`${API_BASE}/articles/import`, formData));
   },
 
   /**
@@ -153,13 +153,16 @@ export const articleApi = {
       category,
       tags,
       admin: admin ? 1 : undefined,
-    });
+    }, !admin && status === 'published' ? { credentials: 'omit' } : {});
   },
 
   /**
    * 获取所有分类
    * @returns {Promise}
    */
+  getFacets: (admin = false) =>
+    get(`${API_BASE}/articles/facets`, { admin: admin ? 1 : undefined }),
+
   getCategories: () => {
     return get(`${API_BASE}/articles/categories`);
   },

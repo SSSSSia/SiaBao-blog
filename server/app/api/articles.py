@@ -17,8 +17,7 @@ from app.services.article_service import (
     save_article_revision,
     delete_article,
     export_article_markdown,
-    get_all_categories,
-    get_all_tags,
+    get_article_facets,
     get_article_by_id,
     get_articles,
     get_article_counts,
@@ -101,8 +100,8 @@ async def get_running_days_endpoint() -> R:
 async def list_articles(
     status: str | None = None,
     category: str | None = None,
+    tag: str | None = None,
     page: int = Query(1, ge=1),
-    # 上限放宽到 1000：列表/首页/标签页为「全量拉取 + 前端分页」设计，需一次取回全部文章
     page_size: int = Query(10, ge=1, le=1000),
     admin: bool = Query(False, description="后台管理作用域：传 1 时要求管理员鉴权"),
     current_user: Annotated[dict | None, Depends(get_current_user_optional)] = None,
@@ -120,7 +119,7 @@ async def list_articles(
     effective_status = _resolve_public_status_filter(status, is_admin)
 
     articles, total = await get_articles(
-        status=effective_status, category=category, page=page, page_size=page_size,
+        status=effective_status, category=category, tag=tag, page=page, page_size=page_size,
         # 后台保留缺少正文的索引，方便排查。管理员访问前台时与访客一致。
         require_file=not admin and effective_status == "published",
     )
@@ -187,6 +186,29 @@ async def create_new_article(
     """Create new article (admin only)."""
     article = await create_article(article_data)
     return R.ok(message="Article created", data=article)
+
+
+@router.get("/facets")
+async def article_facets(
+    admin: bool = False,
+    current_user: Annotated[dict | None, Depends(get_current_user_optional)] = None,
+) -> R:
+    """后台可单独请求含草稿的聚合，前台即使已登录也只统计公开文章。"""
+    if admin and not _is_admin_user(current_user):
+        raise HTTPException(status_code=401, detail="Admin authentication required")
+    return R.ok(data=await get_article_facets(None if admin else "published", admin=admin))
+
+
+@router.get("/categories")
+async def list_categories() -> R:
+    data = await get_article_facets()
+    return R.ok(data={"categories": [item["name"] for item in data["categories"]]})
+
+
+@router.get("/tags")
+async def list_tags() -> R:
+    data = await get_article_facets()
+    return R.ok(data={"tags": data["tags"]})
 
 
 @router.get("/{article_id}")
@@ -319,18 +341,6 @@ async def import_article(
         message="Article imported",
         data={"article": result.get("article")},
     )
-@router.get("/categories")
-async def list_categories() -> R:
-    """Get all unique categories from published articles."""
-    categories = await get_all_categories()
-    return R.ok(data={"categories": categories})
-
-
-@router.get("/tags")
-async def list_tags() -> R:
-    """Get all unique tags with article counts from published articles."""
-    tags = await get_all_tags()
-    return R.ok(data={"tags": tags})
 
 
 @router.post("/{article_id}/views")

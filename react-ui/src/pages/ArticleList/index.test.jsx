@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, Outlet, RouterProvider } from 'react-router-dom'
 import ScrollToTop from '../../components/common/ScrollToTop'
+import { publicClient } from '../../queries/publicClient'
 import { articleApi } from '../../api/articles'
 import { toggleReadingItem } from '../../utils/readingLibrary'
 import { recentSearches } from '../../utils/searchHistory'
@@ -121,12 +122,15 @@ it('只在第二页数据重新加载完成后恢复返回位置，禁用存储�
   fireEvent.click(article)
   await screen.findByText('文章正文')
   vi.stubGlobal('scrollY', 0)
+  // 模拟停留在正文时列表缓存已经失效。
+  publicClient.clear()
   let resolve
   articleApi.getList.mockImplementationOnce(() => new Promise(done => { resolve = done }))
   window.scrollTo.mockClear()
   await act(() => router.navigate(-1))
   expect(window.scrollTo).not.toHaveBeenCalledWith(expect.objectContaining({ top: 475 }))
   await act(async () => resolve({ articles: posts, total: posts.length }))
+  await screen.findByText('笔记 6')
   expect(titles()).toEqual(['笔记 5', '笔记 6', '笔记 7'])
   expect(window.scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ top: 475 }))
   expect(params(router)).toEqual({ page: '2', view: 'compact' })

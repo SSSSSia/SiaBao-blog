@@ -1,4 +1,4 @@
-import { articleApi } from '../../api/articles'
+import { fetchPublicCatalog } from '../../queries/publicArticles'
 import { exploreApi } from '../../api/explore'
 import { conceptsFor } from './concepts'
 
@@ -18,16 +18,6 @@ export function resolveNodeId(id, nodes) {
     if (nodes.some(node => node.id === tag)) return tag
   }
   return null
-}
-
-async function publishedArticles() {
-  const articles = []
-  for (let page = 1; ; page++) {
-    const data = await articleApi.getList({ status: 'published', page, pageSize: 1000 })
-    articles.push(...data.articles)
-    if (!data.articles.length || !(articles.length < data.total)) break
-  }
-  return articles.filter(item => item.status === 'published' && item.id)
 }
 
 function groupByConcept(articles) {
@@ -93,8 +83,9 @@ function trendsGraph(articles, graph) {
 export async function loadExploreGraph(view, force = false) {
   const trends = view === 'trends'
   const snapshot = exploreApi.getGraph({ force }).then(result => result.graph)
+  const catalog = fetchPublicCatalog(force).then(result => result.articles)
   const [articles, graph] = await Promise.all([
-    trends ? publishedArticles().catch(() => []) : publishedArticles(),
+    trends ? catalog.catch(() => []) : catalog,
     trends ? snapshot : snapshot.catch(() => null),
   ])
   return trends ? trendsGraph(articles, graph) : personalGraph(articles, graph)

@@ -14,7 +14,7 @@ import {
   AlertCircle,
 } from 'lucide-react'
 import { siteConfigApi } from '../../api/siteConfig'
-import { articleRepository } from '../../repositories/articleRepository'
+import { loadPublished } from '../../queries/publicArticles'
 import ImageUpload from '../../components/ui/ImageUpload'
 import './Settings.css'
 
@@ -119,10 +119,7 @@ export default function Settings() {
       setLoading(true)
       const [configRes, articleRes] = await Promise.all([
         siteConfigApi.getConfig(),
-        articleRepository.getArticleList({
-          status: 'published',
-          pageSize: 1000, // 全量拉取，配合后端 le=1000 上限
-        }),
+        loadPublished(),
       ])
 
       if (configRes) {
@@ -138,11 +135,7 @@ export default function Settings() {
         setInitialSkillsInput(skills)
       }
 
-      if (!articleRes.error) {
-        setAllArticles(articleRes.data || [])
-      } else {
-        console.error('加载文章失败:', articleRes.error)
-      }
+      setAllArticles(articleRes)
     } catch (fetchError) {
       console.error('加载配置失败:', fetchError)
       toast.error('加载配置失败', { autoClose: 1500 })

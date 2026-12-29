@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { publicClient } from '../../queries/publicClient'
 import { seriesApi } from '../../api/series'
 
 export const seriesPath = slug => '/series/' + encodeURIComponent(slug)
@@ -12,27 +13,13 @@ export function published(items) {
 }
 
 export function useSeriesCatalog(enabled = true) {
-  const [items, setItems] = useState(null)
-  const [failed, setFailed] = useState(false)
-  const [attempt, setAttempt] = useState(0)
+  const { data, isError, refetch } = useQuery({
+    queryKey: ['series'],
+    enabled,
+    queryFn: async () => (await seriesApi.list())
+      .map(series => ({ ...series, articles: published(series.articles) }))
+      .filter(series => series.articles.length > 0),
+  }, publicClient)
 
-  useEffect(() => {
-    if (!enabled) return
-    let cancelled = false
-    seriesApi.list().then(data => {
-      if (cancelled) return
-      const visible = data
-        .map(series => ({ ...series, articles: published(series.articles) }))
-        .filter(series => series.articles.length > 0)
-      setItems(visible)
-    }).catch(() => {
-      if (!cancelled) setFailed(true)
-    })
-    return () => { cancelled = true }
-  }, [attempt, enabled])
-
-  return {
-    items, failed,
-    retry: () => { setFailed(false); setAttempt(count => count + 1) },
-  }
+  return { items: enabled ? data ?? null : null, failed: isError, retry: () => refetch() }
 }

@@ -15,7 +15,6 @@ import {
   Settings2,
 } from 'lucide-react'
 import { articleRepository } from '../../repositories/articleRepository'
-import { categoryRepository } from '../../repositories/categoryRepository'
 import { articleApi } from '../../api/articles'
 import { siteConfigApi } from '../../api/siteConfig'
 import confirm from '../../utils/confirmDialog.jsx'
@@ -155,52 +154,19 @@ function ArticleManage() {
   )
 
   useEffect(() => {
-    const loadBaseData = async () => {
-      try {
-        const categoryRes = await categoryRepository.getCategories()
-        if (!categoryRes.error) {
-          setCategories(categoryRes.data || [])
-        }
+    // 分类聚合与配置独立加载，不阻塞首屏，也不拉取完整草稿列表。
+    let active = true
+    articleApi.getFacets(true)
+      .then(({ categories }) => { if (active) setCategories(categories) })
+      .catch(() => { if (active) setCategories([]) })
+    void fetchConfig()
+    return () => { active = false }
+  }, [fetchConfig])
 
-        // 加载配置
-        await fetchConfig()
-
-        // 首次加载文章列表
-        await loadArticles(1, pagination.pageSize)
-      } catch (fetchError) {
-        console.error('加载基础数据失败:', fetchError)
-      }
-    }
-
-    loadBaseData()
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  // 当筛选条件或分页大小变化时重新加载文章
+  // 初次进入和筛选条件变化只请求一次首页。翻页和写入后的刷新由对应操作触发。
   useEffect(() => {
-    if (pagination.current === 1) {
-      // 如果在第一页，直接加载
-      loadArticles(1, pagination.pageSize)
-    } else {
-      // 如果不在第一页，重置到第一页
-      setPagination((prev) => ({ ...prev, current: 1 }))
-      loadArticles(1, pagination.pageSize)
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    filters.status,
-    filters.category,
-    debouncedKeyword,
-    pagination.pageSize,
-  ])
-
-  // 分页变化时加载文章
-  useEffect(() => {
-    if (pagination.current > 1) {
-      loadArticles(pagination.current, pagination.pageSize)
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pagination.current])
+    void loadArticles(1, pagination.pageSize)
+  }, [loadArticles, pagination.pageSize])
 
   // 筛选/分页变化时清空选择，避免跨页残留脏选择
   // （解构出 pageNo/pageSize，避免 exhaustive-deps 把 pagination.current 误判为 ref）
@@ -490,7 +456,6 @@ function ArticleManage() {
 
   const handlePageSizeChange = (newPageSize) => {
     setPagination((prev) => ({ ...prev, pageSize: newPageSize, current: 1 }))
-    loadArticles(1, newPageSize)
   }
 
   const formatDate = (dateString) => {

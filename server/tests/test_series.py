@@ -312,3 +312,14 @@ async def test_unknown_series_references_disable_cleanup(client):
     assert image_cleanup.cleanup_old_avatar()["deleted_count"] == 0
     assert image.exists()
     assert general.exists()
+
+async def test_admin_facets_require_explicit_scope_even_in_authenticated_tab(client):
+    await post("公开文章", category="公开")
+    await post("还没写完", status="draft", category="工作笔记", tags=["私人"])
+    app.dependency_overrides[get_current_user_optional] = lambda: {"sub": get_settings().admin_username}
+    visible = await read(client, "/api/articles/facets")
+    admin = await read(client, "/api/articles/facets?admin=1")
+    assert visible["total"] == 1 and "私人" not in str(visible)
+    assert admin["total"] == 2
+    assert {"name": "工作笔记", "count": 1} in admin["categories"]
+    assert {"name": "私人", "count": 1} in admin["tags"]
