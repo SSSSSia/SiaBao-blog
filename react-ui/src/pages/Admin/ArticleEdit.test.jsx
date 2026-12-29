@@ -44,7 +44,14 @@ function edit({ revision = null, article = original, conflict = false } = {}) {
   return writes
 }
 
-const button = name => screen.getByRole('button', { name })
+// 只核对目标按钮的可访问名称，避免 jsdom 在每次点击时计算整套编辑器工具栏的样式。
+const button = name => {
+  const element = screen.queryByLabelText(name, { selector: 'button' }) ??
+    screen.getByText(name, { selector: 'button' })
+  expect(element).toHaveAccessibleName(name)
+  return element
+}
+const findButton = name => waitFor(() => button(name))
 afterEach(() => {
   cleanup()
   localStorage.clear()
@@ -56,7 +63,7 @@ it('已发布文章可以先存修订，发布时携带最新修订号并保留�
   const title = await screen.findByDisplayValue('线上文章')
   fireEvent.change(title, { target: { value: '修订标题' } })
   fireEvent.click(button('保存修订稿'))
-  await screen.findByRole('button', { name: '放弃修订稿' })
+  await findButton('放弃修订稿')
   expect(writes).toHaveLength(1)
   expect(writes[0]).toMatchObject({
     url: '/api/articles/example/revision', method: 'PUT',
@@ -77,7 +84,7 @@ it('重新进入时继续编辑已存修订，明确确认放弃后恢复线上�
   await screen.findByDisplayValue(saved.content)
   fireEvent.click(button('放弃修订稿'))
   expect(writes).toHaveLength(0)
-  fireEvent.click(await screen.findByRole('button', { name: '确认放弃' }))
+  fireEvent.click(await findButton('确认放弃'))
   await screen.findByDisplayValue(original.content)
   expect(writes).toEqual([{ method: 'DELETE', url: '/api/articles/example/revision?revision_id=first', payload: null }])
 })
@@ -114,12 +121,12 @@ it('刷新后可比较并恢复本机未提交内容，不写入服务器，保�
   await screen.findByText(/发现本机草稿/)
   expect(screen.getByDisplayValue(original.content)).toBeInTheDocument()
   fireEvent.click(button('查看本机草稿'))
-  fireEvent.click(await screen.findByRole('button', { name: '恢复到编辑区' }))
-  fireEvent.click(await screen.findByRole('button', { name: '确认恢复' }))
+  fireEvent.click(await findButton('恢复到编辑区'))
+  fireEvent.click(await findButton('确认恢复'))
   await screen.findByDisplayValue('本机断网时写的笔记')
   expect(second).toEqual([])
   fireEvent.click(button('保存修订稿'))
-  await screen.findByRole('button', { name: '放弃修订稿' })
+  await findButton('放弃修订稿')
   cleanup()
   edit()
   await screen.findByDisplayValue(original.content)
@@ -141,11 +148,11 @@ it('历史版本可以比较和载入，发布前保留当前修订号', async (
   const writes = edit({ revision: saved })
   await screen.findByDisplayValue(saved.content)
   fireEvent.click(button('历史版本'))
-  fireEvent.click(await screen.findByRole('button', { name: /历史标题/ }))
+  fireEvent.click(await findButton(/历史标题/))
   expect(await screen.findByText(/历史正文/)).toBeInTheDocument()
   expect(screen.queryByText(/Invalid Date/)).not.toBeInTheDocument()
   fireEvent.click(button('恢复到编辑区'))
-  fireEvent.click(await screen.findByRole('button', { name: '确认恢复' }))
+  fireEvent.click(await findButton('确认恢复'))
   expect(await screen.findByDisplayValue('历史标题')).toBeInTheDocument()
   expect(writes).toEqual([])
   fireEvent.click(button('保存修订稿'))
@@ -188,7 +195,7 @@ it('写作模式保留编辑区，按大纲跳转，忽略代码中的标题并�
   fireEvent.click(button('全屏写作'))
   expect(button('退出全屏')).toBeVisible()
   fireEvent.click(button('大纲'))
-  expect(screen.queryByRole('button', { name: '示例' })).toBeNull()
+  expect(screen.queryByText('示例', { selector: 'button' })).toBeNull()
   fireEvent.click(button('原理'))
   expect(area.selectionStart).toBe(body.indexOf('## 原理'))
   fireEvent.click(button('显示预览'))
