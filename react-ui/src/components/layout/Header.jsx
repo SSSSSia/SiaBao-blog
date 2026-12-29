@@ -20,7 +20,7 @@ const themes = [['system', '跟随系统', Monitor], ['light', '浅色', Sun], [
     const [value, name, Icon] = option
     return {
       value,
-      label: <span className="theme-label"><Icon size={16} aria-hidden="true" /><span>{name}</span></span>,
+      label: <span className="theme-label"><Icon size={14} aria-hidden="true" /><span>{name}</span></span>,
     }
   })
 

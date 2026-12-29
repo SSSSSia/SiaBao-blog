@@ -181,13 +181,35 @@
   background: var(--bg-primary);
 }
 .header-theme .admin-select-trigger {
+  position: relative;
   min-width: 0;
-  width: 136px;
-  padding: 0 .75rem;
-  gap: .5rem;
+  width: 6.875rem;
+  height: 2rem;
+  padding: 0 .625rem;
+  gap: .375rem;
+  font-size: .8125rem;
 }
-.header-theme .admin-select-menu { width: 154px; left: auto; right: 0; }
-.theme-label { display: inline-flex; align-items: center; gap: .5rem; vertical-align: middle; }
+.header-theme .admin-select-caret { width: 7px; height: 7px; }
+.header-theme .admin-select-menu {
+  width: 7.5rem;
+  left: auto;
+  right: 0;
+  padding: .25rem;
+}
+.header-theme .admin-select-option {
+  display: flex;
+  align-items: center;
+  padding: .375rem .625rem;
+  min-height: 2rem;
+  font-size: .8125rem;
+}
+.theme-label {
+  display: inline-flex;
+  align-items: center;
+  gap: .375rem;
+  vertical-align: middle;
+  white-space: nowrap;
+}
 .header-search-button:hover {
   color: var(--text-primary);
   background: var(--bg-tertiary);
@@ -196,13 +218,21 @@
   .header-nav { margin-left: auto; margin-right: clamp(1.5rem, 4vw, 3.5rem); }
 }
 @media (max-width: 980px) {
-  .header-theme .admin-select-trigger { min-width: 0; width: 54px; padding: 0 .6rem; }
+  .header-theme .admin-select-trigger { width: 44px; padding: 0 6px; }
   .header-theme .admin-select-trigger .theme-label span { display: none; }
-  .header-theme .admin-select-trigger .theme-label svg { width: 18px; height: 18px; }
+  .header-theme .admin-select-trigger .theme-label svg { width: 16px; height: 16px; }
   .header-search-button kbd { display: none; }
 }
+@media (max-width: 768px), (pointer: coarse) {
+  /* 紧凑按钮保留 44px 高的触控区，边框外的上下留白也能点。 */
+  .header-theme .admin-select-trigger::before {
+    content: '';
+    position: absolute;
+    inset: -7px -1px;
+  }
+  .header-theme .admin-select-option { min-height: 44px; }
+}
 @media (max-width: 768px) {
-  .header-theme .admin-select-trigger, .header-theme .admin-select-option { min-height: 44px; }
   .header-search-button span, .header-search-button kbd { display: none; }
   .header-search-button {
     height: 44px;
