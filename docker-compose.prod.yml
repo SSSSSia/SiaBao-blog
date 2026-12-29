@@ -38,6 +38,8 @@ services:
       - /root/blog/sia-blog-content/server/public:/app/public:rw
       # 匿名汇总按期清理，不纳入内容仓库的 Git 历史。
       - blog-metrics:/app/metrics:rw
+      # 后端只读备份回执，容器无需访问 Git 远端和 SSH 密钥。
+      - /root/blog/.siabao-ops:/run/siabao:ro
     # 加载环境变量文件（docker Compose 会读取 .env 并注入到容器环境变量中）
     env_file:
       - /root/blog/sia-blog-content/server/.env
@@ -46,6 +48,7 @@ services:
       - PORT=5000
       - DEBUG=false
       - BLOG_METRICS_DIR=/app/metrics
+      - BLOG_BACKUP_STATUS=/run/siabao/backup.json
 
   # Nginx 反向代理
   nginx:

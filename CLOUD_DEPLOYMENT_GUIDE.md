@@ -75,7 +75,7 @@ openssl rand -hex 32
 | 文档 | 说明 |
 |-----|------|
 | [数据迁移](./MIGRATION_GUIDE.md) | 双仓库迁移指南 |
-| [数据备份](./AUTO_BACKUP_TO_GITHUB.md) | 设置定时任务自动备份用户数据 |
+| [数据备份](./AUTO_BACKUP_TO_GITHUB.md) | 核验私有内容仓库、接入既有备份任务并隔离恢复 |
 
 ## 6. 启动生产服务
 

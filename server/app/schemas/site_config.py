@@ -1,8 +1,6 @@
-# -*- coding: utf-8 -*-
 """Site configuration schemas for request and response models."""
-from typing import Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class UserProfile(BaseModel):
@@ -42,13 +40,12 @@ class SiteConfigBase(BaseModel):
 class SiteConfigUpdate(BaseModel):
     """Schema for updating site configuration."""
 
-    featured_article_ids: Optional[list[str]] = Field(None, description="Featured article IDs")
-    recent_articles_count: Optional[int] = Field(None, ge=1, le=20, description="Recent articles count")
-    user_profile: Optional[UserProfile] = Field(None, description="User profile information")
+    featured_article_ids: list[str] | None = Field(None, description="Featured article IDs")
+    recent_articles_count: int | None = Field(None, ge=1, le=20, description="Recent articles count")
+    user_profile: UserProfile | None = Field(None, description="User profile information")
 
 
 class SiteConfigResponse(SiteConfigBase):
     """Schema for site configuration response."""
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)

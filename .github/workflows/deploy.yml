@@ -60,7 +60,7 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v6
         with:
-          python-version: '3.11'
+          python-version-file: server/.python-version
           cache: pip
           cache-dependency-path: server/requirements.txt
 
@@ -79,10 +79,18 @@ jobs:
       - name: Validate development gateway
         run: |
           docker compose -f docker-compose.yml config --quiet
+          docker compose -f docker-compose.prod.yml config --quiet --no-env-resolution
           docker run --rm --network none \
             --add-host frontend:127.0.0.1 --add-host backend:127.0.0.1 \
             -v "$PWD/docker/nginx/nginx.http-only.conf:/etc/nginx/nginx.conf:ro" \
             nginx:alpine nginx -t
+
+      - name: Exercise failed release and rollback in disposable containers
+        env:
+          SIABAO_CONTAINER_DRILL: "1"
+        run: |
+          bash -n ops/activate.sh
+          python -m pytest -q -s server/tests/test_release.py::test_bad_health_restores_running_images_commit_and_assets_then_can_redeploy
 
       # ===== 2. 通过同一条 SSH 通道发送已测试的提交与对应的前端产物 =====
       # 不再用 ssh-keyscan（它拿到不全的密钥类型时返回非 0，配合 set -e 会误杀部署）。
@@ -107,14 +115,14 @@ jobs:
         run: |
           PROJECT_DIR="${PROJECT_DIR:-/root/blog/SiaBao-blog}"
           SSH_PORT="${SSH_PORT:-22}"
-          BUNDLE="release-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.bundle"
-          git bundle create "$RUNNER_TEMP/$BUNDLE" HEAD
-          rsync -a -e "ssh -p ${SSH_PORT} -o StrictHostKeyChecking=accept-new" \
-            "$RUNNER_TEMP/$BUNDLE" "${SERVER_USER}@${SERVER_HOST}:${PROJECT_DIR}/.git/$BUNDLE"
-          echo "同步 dist -> ${SERVER_USER}@${SERVER_HOST}:${PROJECT_DIR}/react-ui/dist/ (port ${SSH_PORT})"
-          rsync -az --delete -e "ssh -p ${SSH_PORT} -o StrictHostKeyChecking=accept-new" \
-            react-ui/dist/ \
-            "${SERVER_USER}@${SERVER_HOST}:${PROJECT_DIR}/react-ui/dist/"
+          RELEASE="siabao-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          mkdir -p "$RUNNER_TEMP/$RELEASE"
+          git bundle create "$RUNNER_TEMP/$RELEASE/release.bundle" HEAD
+          mv react-ui/dist "$RUNNER_TEMP/$RELEASE/dist"
+          # 每次上传使用新目录。包或静态资源传输中断不会改动正在服务的版本。
+          rsync -az -e "ssh -p ${SSH_PORT} -o StrictHostKeyChecking=accept-new" \
+            "$RUNNER_TEMP/$RELEASE/" \
+            "${SERVER_USER}@${SERVER_HOST}:${PROJECT_DIR}/.git/$RELEASE/"
 
       # ===== 3. SSH：校验提交 → 构建镜像 → 起服务 → 健康检查 =====
       - name: Deploy to server via SSH
@@ -131,118 +139,23 @@ jobs:
           # 校验代码 + 构建后端镜像（pip install）+ 起服务，给足时间。
           command_timeout: 60m
           script: |
-            set -e  # Exit immediately if a command exits with a non-zero status
-            echo "=== Starting Deployment ==="
-
+            set -eu
             PROJECT_DIR="${{ secrets.SERVER_PROJECT_PATH }}"
-
-            if [ -z "$PROJECT_DIR" ]; then
-              PROJECT_DIR="/root/blog/SiaBao-blog"
-            fi
-
-            echo "Using PROJECT_DIR=$PROJECT_DIR"
-
-            if [ ! -d "$PROJECT_DIR" ]; then
-              echo "Project directory not found: $PROJECT_DIR"
-              echo "Please set secret SERVER_PROJECT_PATH to your real path"
-              exit 1
-            fi
-
-            cd "$PROJECT_DIR"
-
-            # 服务器连接 GitHub 不稳定，从本次 Actions 上传的包读取已测试的提交。
-            bundle=".git/release-${{ github.run_id }}-${{ github.run_attempt }}.bundle"
+            cd "${PROJECT_DIR:-/root/blog/SiaBao-blog}"
+            token="${{ github.run_id }}-${{ github.run_attempt }}"
             expected="${{ github.sha }}"
-            trap 'rm -f -- "$bundle"' EXIT
+            stage=".git/siabao-$token"
+            bundle="$stage/release.bundle"
             git bundle verify "$bundle"
             git fetch --no-tags "$bundle" HEAD
             if [ "$(git rev-parse --verify 'FETCH_HEAD^{commit}')" != "$expected" ]; then
-              echo "提交与本次前端构建不一致，停止部署"
+              echo "提交与本次构建不一致，停止部署"
               exit 1
             fi
-            # 只同步版本控制内的文件，保留私有文章、.env 以及已上传的 dist。
-            git update-ref refs/remotes/origin/main "$expected"
-            git reset --hard "$expected"
-            echo "✓ Code repository updated to $expected"
-
-            # 确认前端构建产物已就位（由上一步 rsync 同步）
-            if [ ! -s "$PROJECT_DIR/react-ui/dist/index.html" ] || [ ! -s "$PROJECT_DIR/react-ui/dist/_server/markdown.js" ]; then
-              echo "❌ Error: react-ui/dist not found on server. rsync step may have failed."
-              exit 1
+            # 从校验通过的提交提取脚本。切换工作树或回滚后仍能继续执行。
+            git show "$expected:ops/activate.sh" > "$stage/activate.sh"
+            bash "$stage/activate.sh" "$expected" "$token"
+            # 发布只核验已有远端，内容推送仍归既有备份任务负责。
+            if ! python3 ops/content_backup.py verify /root/blog/sia-blog-content; then
+              echo "Content backup needs attention. See the admin dashboard."
             fi
-            echo "✓ Frontend dist found"
-
-            # 验证 .env 文件是否存在
-            if [ ! -f "$PROJECT_DIR/server/.env" ]; then
-              echo "❌ Error: .env file not found in $PROJECT_DIR/server/.env"
-              echo "Please create the .env file on the server"
-              exit 1
-            else
-              echo "✓ .env file found"
-            fi
-
-            echo "Building images (frontend uses pre-built dist, backend runs pip install)..."
-            docker compose -f docker-compose.prod.yml --env-file "$PROJECT_DIR/server/.env" build --progress=plain
-
-            echo "Stopping existing services after successful build..."
-            docker compose -f docker-compose.prod.yml --env-file "$PROJECT_DIR/server/.env" down --remove-orphans || true
-
-            echo "Port usage before starting services..."
-            if command -v ss >/dev/null 2>&1; then
-              PORT_LISTENERS="$(ss -ltnp '( sport = :80 or sport = :443 )' 2>/dev/null || true)"
-              echo "$PORT_LISTENERS"
-            else
-              PORT_LISTENERS="$(netstat -ltnp 2>/dev/null | grep -E ':(80|443)\s' || true)"
-              echo "$PORT_LISTENERS"
-            fi
-            docker ps --format 'table {{.Names}}\t{{.Ports}}' | grep -E '(:80->|:443->)' || true
-
-            if echo "$PORT_LISTENERS" | grep -E 'users:\(\("(nginx|apache2|httpd)"' >/dev/null 2>&1; then
-              echo "Detected host web server on port 80/443; stopping it so Docker nginx can bind ports..."
-              if [ "$(id -u)" -eq 0 ]; then
-                systemctl stop nginx apache2 httpd 2>/dev/null || true
-                service nginx stop 2>/dev/null || true
-                service apache2 stop 2>/dev/null || true
-                service httpd stop 2>/dev/null || true
-              elif sudo -n true 2>/dev/null; then
-                sudo systemctl stop nginx apache2 httpd 2>/dev/null || true
-                sudo service nginx stop 2>/dev/null || true
-                sudo service apache2 stop 2>/dev/null || true
-                sudo service httpd stop 2>/dev/null || true
-              else
-                echo "Host web server is using port 80/443, but this SSH user cannot stop it without sudo."
-                exit 1
-              fi
-            fi
-
-            echo "Starting updated services..."
-            docker compose -f docker-compose.prod.yml --env-file "$PROJECT_DIR/server/.env" up -d --remove-orphans
-
-            echo "Waiting for services to start..."
-            sleep 10
-
-            echo "Checking service status..."
-            docker compose -f docker-compose.prod.yml --env-file "$PROJECT_DIR/server/.env" ps
-
-            echo "Running Nginx health check..."
-            if curl -fsS http://localhost/health > /dev/null 2>&1; then
-              echo "Nginx health check passed"
-            else
-              echo "Nginx health check failed"
-              docker compose -f docker-compose.prod.yml --env-file "$PROJECT_DIR/server/.env" logs --tail=200 nginx
-              exit 1
-            fi
-
-            echo "Running backend health check (inside container)..."
-            if docker compose -f docker-compose.prod.yml --env-file "$PROJECT_DIR/server/.env" exec -T backend python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health'); print('ok')" > /dev/null 2>&1; then
-              echo "Backend health check passed"
-            else
-              echo "Backend health check failed"
-              docker compose -f docker-compose.prod.yml --env-file "$PROJECT_DIR/server/.env" logs --tail=200 backend
-              exit 1
-            fi
-
-            echo "Checking sitemap..."
-            docker compose -f docker-compose.prod.yml --env-file "$PROJECT_DIR/server/.env" exec -T backend python -c "import urllib.request as http, xml.etree.ElementTree as xml; xml.parse(http.urlopen('http://127.0.0.1:5000/sitemap.xml', timeout=15))"
-            echo "Sitemap check passed"
-            echo "=== Deployment Complete ==="
