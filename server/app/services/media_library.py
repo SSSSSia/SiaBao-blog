@@ -15,7 +15,7 @@ from app.services.series_service import load_config
 
 EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg"}
 GRACE_DAYS = 30
-MEDIA_PATH = re.compile(r"/public/uploads/([\w.-]+/[^/\\\r\n?\"<>#]*?\.(?:jpe?g|png|gif|webp|svg))(?=$|[^\w.])", re.I)
+MEDIA_PATH = re.compile(r"(?<![\w.-])public/uploads/([\w.-]+/[^/\\\r\n?\"<>#]*?\.(?:jpe?g|png|gif|webp|svg))(?=$|[^\w.])", re.I)
 
 
 def folder_path(root: Path, folder: str) -> Path:
@@ -78,6 +78,15 @@ def references(extra: str = "") -> dict:
             if not isinstance(site, dict):
                 raise ValueError("站点配置不可读")
             add(json.dumps(site, ensure_ascii=False), "site", "站点配置")
+            # 旧头像以 general/name.jpg 存储，前台 getImageUrl 会自动补齐上传目录。
+            profile = site.get("user_profile") or {}
+            if not isinstance(profile, dict):
+                raise ValueError("个人信息不可读")
+            avatar = profile.get("avatar") or ""
+            if not isinstance(avatar, str):
+                raise ValueError("头像路径不可读")
+            if avatar and not avatar.startswith(("/", "https://", "http://")):
+                add("/public/uploads/" + avatar, "site", "站点配置")
         add(extra, "editing", "正在保存的内容")
     except (OSError, ValueError, TypeError, APIException, repo.ArticleIndexError) as exc:
         raise APIException("无法完整核对图片引用，已停止清理。请检查文章索引、修订、历史版本及站点配置。",

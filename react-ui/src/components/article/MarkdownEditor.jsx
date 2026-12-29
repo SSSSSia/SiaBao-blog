@@ -40,7 +40,7 @@ const formatting = [
 
 export default function MarkdownEditor({
   value = '', onChange, placeholder = '输入文章内容（支持 Markdown）...', disabled = false,
-  articleId = null, minHeight = '400px', error = false, onSave, saveStatus,
+  articleId = null, minHeight = '400px', error = false, onSave, saveStatus, onUploadChange,
 }) {
   const [content, setContent] = useState(value)
   const [isUploading, setIsUploading] = useState(false)
@@ -178,8 +178,6 @@ export default function MarkdownEditor({
       return null
     }
 
-    setIsUploading(true)
-
     try {
       const result = await uploadImage(file, articleId)
 
@@ -194,8 +192,6 @@ export default function MarkdownEditor({
       console.error('图片上传失败:', error)
       toast.error(`图片上传失败: ${error.message || '未知错误'}`, { autoClose: 1500 })
       return null
-    } finally {
-      setIsUploading(false)
     }
   }
 
@@ -208,8 +204,15 @@ export default function MarkdownEditor({
   }
   const upload = async file => {
     if (!file || disabled || isUploading) return
-    const url = await handleImageUpload(file)
-    if (url) insertImage(url, file.name || '图片')
+    setIsUploading(true)
+    onUploadChange?.(true)
+    try {
+      const url = await handleImageUpload(file)
+      if (url) insertImage(url, file.name || '图片')
+    } finally {
+      setIsUploading(false)
+      onUploadChange?.(false)
+    }
   }
   const paste = event => {
     const file = Array.from(event.clipboardData?.files || []).find(item => item.type.startsWith('image/'))

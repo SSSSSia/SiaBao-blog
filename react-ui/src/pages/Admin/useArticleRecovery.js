@@ -27,12 +27,15 @@ export function useArticleRecovery({ id, form, dirty, version, tempId }) {
   const [notice, setNotice] = useState('')
   const [otherTab, setOtherTab] = useState(false)
   const pending = useRef(null)
+  const persistActive = useRef(null)
   const restored = useRef(null)
   const refresh = useCallback(() => setCopies(readCopies(scope, ownKey)), [scope, ownKey])
 
   useEffect(() => {
     const changed = event => {
       if (event.key?.startsWith(scope)) {
+        // 其他窗口保存恢复的副本时，原窗口可能仍在编辑，不能让它失去恢复点。
+        if (event.key === ownKey && event.newValue === null) persistActive.current?.()
         setOtherTab(true)
         refresh()
       }
@@ -48,11 +51,12 @@ export function useArticleRecovery({ id, form, dirty, version, tempId }) {
       window.removeEventListener('pagehide', flush)
       document.removeEventListener('visibilitychange', onHide)
     }
-  }, [scope, refresh])
+  }, [scope, ownKey, refresh])
 
   useEffect(() => {
     if (!dirty) {
       pending.current = null
+      persistActive.current = null
       try { localStorage.removeItem(ownKey) } catch { /* 浏览器已禁用存储。 */ }
       return
     }
@@ -66,6 +70,7 @@ export function useArticleRecovery({ id, form, dirty, version, tempId }) {
         setNotice('本机存储不可用，请手动保存或复制正文')
       }
     }
+    persistActive.current = pending.current
     const timer = window.setTimeout(() => pending.current?.(), 700)
     return () => window.clearTimeout(timer)
   }, [ownKey, form, version, tempId, dirty])
@@ -79,6 +84,7 @@ export function useArticleRecovery({ id, form, dirty, version, tempId }) {
   }
   const saved = () => {
     pending.current = null
+    persistActive.current = null
     try { localStorage.removeItem(ownKey) } catch { /* 保留未清理副本。 */ }
     if (restored.current) remove(restored.current)
     restored.current = null

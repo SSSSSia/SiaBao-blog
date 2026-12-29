@@ -106,3 +106,31 @@ async def test_auto_cleanup_recycles_instead_of_unlinking(library):
     assert (root / "general/linked.png").exists()
     refs = (await client.get(URL)).json()["data"]["items"]
     assert next(r for r in refs if r["filename"] == "linked.png")["references"][0]["kind"] == "history"
+
+async def test_relative_markdown_and_profile_paths_protect_all_operations(library):
+    client, root, _, article = library
+    folder = root / article["id"]
+    folder.mkdir()
+    file = folder / "图 一.png"
+    file.write_bytes(b"in use")
+    body = "![图](public/uploads/" + article["id"] + "/%E5%9B%BE%20%E4%B8%80.png)"
+    await repo.update_article(article["id"], {"content": body})
+    assert file.is_file()
+    await repo.update_article(article["id"], {"content": "保留历史"})
+    assert file.is_file()
+    settings = repo.DATA_DIR / "site_config.json"
+    settings.write_text(json.dumps({"user_profile": {"avatar": "general/profile.jpg"}}))
+    assert (await client.post(URL + "/trash", json={"path": "general/profile.jpg"})).status_code == 409
+    entries = {r["filename"]: r for r in (await client.get(URL)).json()["data"]["items"]}
+    assert entries[file.name]["references"][0]["kind"] == "history"
+    assert entries["profile.jpg"]["references"][0]["kind"] == "site"
+    await client.post(URL + "/trash", json={"path": "general/free.png"})
+    row = (await client.get(URL)).json()["data"]["trash"][0]
+    record = repo.DATA_DIR / "media-trash" / row["id"] / "info.json"
+    data = json.loads(record.read_text())
+    data["removed_at"] = (datetime.now(UTC) - timedelta(days=32)).isoformat()
+    record.write_text(json.dumps(data))
+    revisions = repo.DATA_DIR / "revisions"
+    revisions.mkdir(exist_ok=True)
+    (revisions / "draft.json").write_text(json.dumps({"content": "![图](./public/uploads/general/free.png)"}))
+    assert (await client.delete(URL + "/trash/" + row["id"])).status_code == 409

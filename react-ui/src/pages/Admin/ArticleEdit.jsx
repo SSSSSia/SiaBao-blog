@@ -100,6 +100,8 @@ function ArticleEditor({ id }) {
   const [revision, setRevision] = useState(null)
   const [loading, setLoading] = useState(isEdit)
   const [saving, setSaving] = useState(false)
+  const [uploading, setUploading] = useState(false)
+  const busy = saving || uploading
   const [saveError, setSaveError] = useState('')
   const [review, setReview] = useState(null)
   const hasUnsavedChanges = Object.keys(formData).some(key => formData[key] !== savedForm[key])
@@ -291,6 +293,7 @@ function ArticleEditor({ id }) {
   }
 
   const handleSave = async (status, reviewed = false) => {
+    if (busy) return
     const workingCopy = published && status === 'draft'
     const validationResult = validateForm(status === 'draft')
     if (!isEdit && status === 'draft' && !formData.title.trim() && !formData.content.trim()) {
@@ -515,12 +518,12 @@ function ArticleEditor({ id }) {
       </div>
 
       <ArticleVersions id={id} current={formData} version={version} recovery={recovery}
-        fromArticle={formFromArticle} restore={restoreVersion} disabled={saving} />
+        fromArticle={formFromArticle} restore={restoreVersion} disabled={busy} />
       {published && (
         <div className='revision-notice'>
           <span>{revision ? '正在编辑已保存的修订稿。' : '本文已发布。'}保存修订稿不会改变线上内容。</span>
           {revision && (
-            <button type='button' className='btn' onClick={handleDiscard} disabled={saving}>
+            <button type='button' className='btn' onClick={handleDiscard} disabled={busy}>
               放弃修订稿
             </button>
           )}
@@ -641,6 +644,7 @@ function ArticleEditor({ id }) {
             disabled={saving}
             articleId={isEdit ? id : tempArticleId}
             minHeight='500px'
+            onUploadChange={setUploading}
             onSave={() => handleSave('draft')}
             saveStatus={saveError || (hasUnsavedChanges ? recovery.notice || '本机保存中…' : '已同步')}
             error={!!errors.content}
@@ -656,7 +660,7 @@ function ArticleEditor({ id }) {
             <ul>{review.warnings.map(text => <li key={text}>{text}</li>)}</ul>
             <div>
               <button type="button" className="btn" onClick={() => setReview(null)}>继续编辑</button>
-              <button type="button" className="btn btn-primary" disabled={saving} onClick={() => handleSave('published', true)}>仍然发布</button>
+              <button type="button" className="btn btn-primary" disabled={busy} onClick={() => handleSave('published', true)}>仍然发布</button>
             </div>
           </section>
         )}
@@ -674,12 +678,12 @@ function ArticleEditor({ id }) {
             type='button'
             className='btn btn-secondary'
             onClick={() => handleSave('draft')}
-            disabled={saving}
+            disabled={busy}
           >
             <Save size={16} />
             {saving ? '保存中…' : published ? '保存修订稿' : '保存草稿'}
           </button>
-          <button type='button' className='btn btn-primary' onClick={() => handleSave('published')} disabled={saving}>
+          <button type='button' className='btn btn-primary' onClick={() => handleSave('published')} disabled={busy}>
             <Eye size={16} />
             {saving ? '处理中…' : published ? '发布更新' : '发布'}
           </button>

@@ -226,3 +226,40 @@ it('发布前集中检查同名标题、摘要、失效图片和文章链接，�
   await screen.findByText('管理列表')
   expect(writes.filter(w => w.method === 'PUT')).toHaveLength(1)
 })
+
+it('另一窗口恢复并保存后，活跃窗口的未提交原稿仍可刷新恢复', async () => {
+  edit()
+  const value = '窗口甲的原始未发布内容'
+  fireEvent.change(await screen.findByDisplayValue(original.content), { target: { value } })
+  fireEvent(window, new Event('pagehide'))
+  const key = Object.keys(localStorage).find(k => k.startsWith('siabao.editor.v1.post:example.'))
+  const oldValue = localStorage.getItem(key)
+  localStorage.removeItem(key)
+  fireEvent(window, new StorageEvent('storage', { key, oldValue, newValue: null }))
+  expect(JSON.parse(localStorage.getItem(key))?.form.content).toBe(value)
+  cleanup()
+  edit()
+  await screen.findByText(/发现本机草稿/)
+  fireEvent.click(button('查看本机草稿'))
+  expect(await screen.findByText(new RegExp(value))).toBeVisible()
+})
+
+it('图片上传到插入完成前阻止保存、快捷键和发布，提交的正文包含图片', async () => {
+  const writes = edit()
+  const area = await screen.findByDisplayValue(original.content)
+  const previous = globalThis.fetch
+  let finish
+  const uploading = new Promise(resolve => { finish = resolve })
+  vi.stubGlobal('fetch', (url, options) => url === '/api/upload/image' ? uploading : previous(url, options))
+  const file = new File(['a'], 'demo.png', { type: 'image/png' })
+  fireEvent.change(document.querySelector('input[type=file]'), { target: { files: [file] } })
+  await screen.findByText('正在上传图片…')
+  expect(button('保存修订稿')).toBeDisabled()
+  expect(button('发布更新')).toBeDisabled()
+  fireEvent.keyDown(area, { key: 's', ctrlKey: true })
+  expect(writes).toEqual([])
+  finish(Response.json({ code: '200', data: { url: '/public/uploads/example/ok.png' } }))
+  await waitFor(() => expect(area.value).toContain('/public/uploads/example/ok.png'))
+  fireEvent.click(button('保存修订稿'))
+  await waitFor(() => expect(writes[0].payload.content).toContain('/public/uploads/example/ok.png'))
+})
