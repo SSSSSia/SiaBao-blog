@@ -52,7 +52,8 @@ it('趋势分享保留聚焦和选中态，关闭节点后仍在趋势页', asyn
   openView('trends', 'view=trends&focus=gh%3Aorg%2Frepo&select=gh%3Aorg%2Frepo')
   await screen.findByRole('region', { name: '节点详情' })
   expect(screen.getByRole('button', { name: '同步 GitHub 趋势' })).toBeInTheDocument()
-  expect(streamNodeInsight).toHaveBeenCalledWith('gh:org/repo', expect.anything())
+  // 面板先提交到 DOM，随后 NodePanel 的 effect 才会发起解读请求。
+  await waitFor(() => expect(streamNodeInsight).toHaveBeenCalledWith('gh:org/repo', expect.anything()))
   fireEvent.click(screen.getByRole('button', { name: '关闭' }))
   expect(screen.getByTestId('location')).toHaveTextContent('?view=trends&focus=gh%3Aorg%2Frepo')
   fireEvent.click(screen.getByRole('button', { name: '退出聚焦' }))
