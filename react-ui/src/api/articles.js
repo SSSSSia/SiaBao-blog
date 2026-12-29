@@ -47,6 +47,8 @@ export const articleApi = {
     return get(`${API_BASE}/articles/${article_id}`);
   },
 
+  getHistory: id => get(`${API_BASE}/articles/${id}/history`),
+  getVersion: (id, version) => get(`${API_BASE}/articles/${id}/history/${version}`),
   getRevision: (id) => get(`${API_BASE}/articles/${id}/revision`),
   saveRevision: (id, fields) => put(`${API_BASE}/articles/${id}/revision`, fields),
   discardRevision: (id, revisionId) =>

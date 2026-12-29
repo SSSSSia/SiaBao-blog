@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import { UnsavedChangesProvider } from '../../providers/UnsavedChangesProvider'
@@ -20,6 +20,8 @@ function edit({ revision = null, article = original, conflict = false } = {}) {
   vi.stubGlobal('fetch', async (url, options) => {
     const { method, body } = options
     const json = data => Response.json({ code: '200', data })
+    if (url.endsWith('/history')) return json([{ id: 'old', title: '历史标题', kind: 'draft', saved_at: original.updated_at }])
+    if (url.endsWith('/history/old')) return json({ ...original, title: '历史标题', content: '历史正文' })
     if (method === 'GET') return json(url.endsWith('/revision') ? revision : article)
     const payload = body ? JSON.parse(body) : null
     writes.push({ method, url, payload })
@@ -42,7 +44,11 @@ function edit({ revision = null, article = original, conflict = false } = {}) {
 }
 
 const button = name => screen.getByRole('button', { name })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  cleanup()
+  localStorage.clear()
+  vi.unstubAllGlobals()
+})
 
 it('已发布文章可以先存修订，发布时携带最新修订号并保留原发布时间精度', async () => {
   const writes = edit()
@@ -95,4 +101,80 @@ it('未发布文章沿用草稿保存，后续保存使用服务端新版本', a
   fireEvent.click(button('发布'))
   await screen.findByText('管理列表')
   expect(writes[1].payload.base_updated_at).toBe('2026-04-05T00:00:00')
+})
+
+it('刷新后可比较并恢复本机未提交内容，不写入服务器，保存成功后清理本机副本', async () => {
+  const writes = edit()
+  fireEvent.change(await screen.findByDisplayValue(original.content), { target: { value: '本机断网时写的笔记' } })
+  fireEvent(window, new Event('pagehide'))
+  cleanup()
+  expect(writes).toEqual([])
+  const second = edit()
+  await screen.findByText(/发现本机草稿/)
+  expect(screen.getByDisplayValue(original.content)).toBeInTheDocument()
+  fireEvent.click(button('查看本机草稿'))
+  fireEvent.click(await screen.findByRole('button', { name: '恢复到编辑区' }))
+  fireEvent.click(await screen.findByRole('button', { name: '确认恢复' }))
+  await screen.findByDisplayValue('本机断网时写的笔记')
+  expect(second).toEqual([])
+  fireEvent.click(button('保存修订稿'))
+  await screen.findByRole('button', { name: '放弃修订稿' })
+  cleanup()
+  edit()
+  await screen.findByDisplayValue(original.content)
+  expect(screen.queryByText(/发现本机草稿/)).not.toBeInTheDocument()
+})
+
+it('本机存档与新修订冲突时给出提示，不覆盖较新内容', async () => {
+  edit()
+  fireEvent.change(await screen.findByDisplayValue(original.title), { target: { value: '离线标题' } })
+  fireEvent(window, new Event('pagehide'))
+  cleanup()
+  const writes = edit({ revision: saved })
+  expect(await screen.findByText(/服务器版本已变化/)).toBeInTheDocument()
+  expect(screen.getByDisplayValue(saved.title)).toBeInTheDocument()
+  expect(writes).toEqual([])
+})
+
+it('历史版本可以比较和载入，发布前保留当前修订号', async () => {
+  const writes = edit({ revision: saved })
+  await screen.findByDisplayValue(saved.content)
+  fireEvent.click(button('历史版本'))
+  fireEvent.click(await screen.findByRole('button', { name: /历史标题/ }))
+  expect(await screen.findByText(/历史正文/)).toBeInTheDocument()
+  expect(screen.queryByText(/Invalid Date/)).not.toBeInTheDocument()
+  fireEvent.click(button('恢复到编辑区'))
+  fireEvent.click(await screen.findByRole('button', { name: '确认恢复' }))
+  expect(await screen.findByDisplayValue('历史标题')).toBeInTheDocument()
+  expect(writes).toEqual([])
+  fireEvent.click(button('保存修订稿'))
+  await waitFor(() => expect(writes[0].payload.revision_id).toBe('first'))
+})
+
+it('短笔记无需分类标签也能保存草稿，发布仍需补全', async () => {
+  const writes = edit({ article: { ...original, status: 'draft', content: '速记', category: '', tags: [] } })
+  await screen.findByDisplayValue('速记')
+  fireEvent.click(button('保存草稿'))
+  await waitFor(() => expect(writes).toHaveLength(1))
+  await waitFor(() => expect(button('发布')).toBeEnabled())
+  fireEvent.click(button('发布'))
+  expect(writes).toHaveLength(1)
+})
+
+it('其他标签页写入时保留当前编辑内容，存储已满时报告未保存', async () => {
+  const writes = edit()
+  const title = await screen.findByDisplayValue(original.title)
+  fireEvent.change(title, { target: { value: '窗口甲' } })
+  const key = 'siabao.editor.v1.post:example.other'
+  fireEvent(window, new StorageEvent('storage', { key }))
+  expect(await screen.findByText(/另一标签页也在修改/)).toBeInTheDocument()
+  const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('存储已满') })
+  try {
+    fireEvent(window, new Event('pagehide'))
+    expect(await screen.findByText(/存储不可用/)).toBeInTheDocument()
+    expect(title).toHaveValue('窗口甲')
+    expect(writes).toEqual([])
+  } finally {
+    spy.mockRestore()
+  }
 })

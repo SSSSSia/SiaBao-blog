@@ -17,7 +17,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from app.core import APIException
-from app.services import file_repository as repo
+from app.services import article_history, file_repository as repo
 from app.services.series_service import load_config
 
 logger = logging.getLogger(__name__)
@@ -96,6 +96,12 @@ def _unused_files(article_id: str, content: str | None = None) -> list[Path]:
                 if not isinstance(revision, dict) or not isinstance(revision.get("content"), str):
                     return []
                 protect(revision["content"])
+        history = repo.DATA_DIR / "history"
+        if history.exists():
+            for path in history.iterdir():
+                if path.suffix == ".json":
+                    for version in article_history.load(path):
+                        protect(unquote(version["content"]))
         return list(candidates)
     except (OSError, ValueError, TypeError, APIException, repo.ArticleIndexError):
         logger.warning("无法核对全部文章、修订稿和专栏，跳过文章 %s 的图片清理", article_id)

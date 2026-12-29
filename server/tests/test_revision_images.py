@@ -84,3 +84,13 @@ async def test_incomplete_scan_never_deletes_files(owner, operation, broken):
     else:
         assert image_cleanup.delete_images_by_article(post["id"]) == 0
     assert (directory / "unused.jpg").exists()
+
+async def test_version_keeps_images_after_revision_is_discarded(owner):
+    post, directory = owner
+    saved = await repo.save_revision(post["id"], {
+        "title": "带图片的存档", "base_updated_at": post["updated_at"],
+        "content": f"![图](/public/uploads/{post['id']}/used.png)",
+    })
+    await repo.discard_revision(post["id"], saved["revision_id"])
+    image_cleanup.cleanup_article_images(post["id"], "正文")
+    assert (directory / "used.png").exists()

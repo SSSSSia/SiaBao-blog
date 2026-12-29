@@ -1,0 +1,25 @@
+.article-edit-page .page-title-bar { flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+.article-edit-page .unsaved-indicator { white-space: normal; line-height: 1.5; }
+.version-panel { font-size: .875rem; overflow-wrap: anywhere; }
+.version-panel:not(:empty) { margin-block: 12px; }
+.version-tools, .recovery-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.version-tools h3 { margin-right: auto; font-size: 1rem; }
+.version-tools > span, .recovery-row strong { display: block; color: var(--warn-text, #83501a); }
+.recovery-row { padding: 12px; margin-top: 8px; background: var(--warn-bg, #fffbeb); border-radius: 8px; }
+.recovery-row span { flex: 1 1 260px; }
+.version-panel button:not(.btn) {
+  display: inline-flex; gap: 6px; align-items: center; background: var(--bg-primary);
+  border: 1px solid var(--bg-tertiary); color: var(--text-primary);
+  padding: 7px 12px; min-height: 36px; cursor: pointer; border-radius: 6px; font: inherit;
+}
+.version-panel button:not(.btn):hover { border-color: var(--color-accent); }
+.version-compare { padding: 16px; margin-top: 10px; border: 1px solid var(--bg-tertiary); border-radius: 10px; }
+.version-list { max-height: 185px; display: grid; overflow: auto; gap: 6px; margin-block: 12px; }
+.version-list button { flex-wrap: wrap; text-align: left; }
+.version-list span { color: var(--text-secondary); font-size: .81rem; }
+.version-diff { max-height: 45vh; overflow: auto; margin: 12px 0; }
+.version-diff h4 { margin-block: 12px 4px; }
+.version-diff del, .version-diff ins { display: block; white-space: pre-wrap; padding: 4px 8px; text-decoration: none; }
+.version-diff del { color: #932828; background: #fff1f0; }
+.version-diff ins { color: #186341; background: #ebf9ef; }
+@media (pointer: coarse) { .version-panel button:not(.btn) { min-height: 44px; } }

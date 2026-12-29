@@ -31,6 +31,7 @@ from app.services.article_service import (
     unlike_article,
     update_article,
 )
+from app.services.file_repository import article_versions
 from app.services.ai_summary_service import generate_summary
 
 router = APIRouter(prefix="/articles", tags=["Articles"])
@@ -228,6 +229,19 @@ async def get_article(
     return R.ok(data=article)
 
 
+@router.get("/{article_id}/history")
+@router.get("/{article_id}/history/{version}")
+async def read_article_history(
+    article_id: str, response: Response, _admin: Annotated[dict, Depends(get_admin_user)],
+    version: str | None = None,
+) -> R:
+    response.headers["Cache-Control"] = "private, no-store"
+    data = await article_versions(article_id, version)
+    if data is None:
+        return not_found_response(message="找不到文章或版本")
+    return R.ok(data=data)
+
+
 @router.get("/{article_id}/revision")
 async def read_working_copy(
     article_id: str, response: Response, _admin: Annotated[dict, Depends(get_admin_user)]
@@ -270,6 +284,15 @@ async def update_existing_article(
     required = {"title", "content", "status", "category", "tags"}
     if any(getattr(article_data, field) is None for field in required & article_data.model_fields_set):
         raise HTTPException(status_code=422, detail="文章必填字段不能为 null")
+    if article_data.status == "published":
+        current = await get_article_by_id(article_id)
+        if current and current.status == "draft":
+            effective = {**current.model_dump(), **article_data.model_dump(exclude_unset=True)}
+            if (not effective["category"].strip() or not any(t.strip() for t in effective["tags"])
+                    or not effective["content"].strip() or effective["title"].strip() in {"", "未命名笔记"}):
+                raise HTTPException(status_code=422, detail="请到编辑页补齐标题、正文、分类和标签后再发布")
+            if not article_data.base_updated_at:
+                article_data.base_updated_at = current.updated_at
     article = await update_article(article_id, article_data)
     if not article:
         return not_found_response(message="Article not found")

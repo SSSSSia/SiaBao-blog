@@ -10,6 +10,8 @@ import { useUnsavedChangesGuard } from '../../hooks/useUnsavedChangesGuard'
 import { generateTempArticleId, isTempArticleId } from '../../utils/image'
 import MarkdownEditor from '../../components/article/MarkdownEditor'
 import { EditorSkeleton } from '../../components/ui/Skeleton'
+import { useArticleRecovery } from './useArticleRecovery'
+import ArticleVersions from './ArticleVersions'
 import './ArticleEdit.css'
 
 const generateSlug = (title) => {
@@ -102,7 +104,19 @@ function ArticleEditor({ id }) {
   const published = initialArticle?.status === 'published'
   const [errors, setErrors] = useState({})
   const [loadError, setLoadError] = useState(null)
-  const [tempArticleId] = useState(() => isEdit ? null : generateTempArticleId())
+  const [tempArticleId, setTempArticleId] = useState(() => isEdit ? null : generateTempArticleId())
+  const version = revision?.revision_id || initialArticle?.updated_at || null
+  const recovery = useArticleRecovery({
+    id, form: formData, dirty: hasUnsavedChanges, version, tempId: tempArticleId,
+  })
+  const restoreVersion = copy => {
+    if (!recovery.restoring(copy)) return false
+    setFormData(copy.form)
+    if (!isEdit && isTempArticleId(copy.tempId)) setTempArticleId(copy.tempId)
+    setSaveError('')
+    setErrors({})
+    return true
+  }
 
   // 当前编辑页的规范化路径，供未保存守卫 bounce-back 使用
   const currentEditPath = `/admin/articles/${id ? `${id}/edit` : 'new'}`
@@ -118,20 +132,22 @@ function ArticleEditor({ id }) {
   const [generatedSummary, setGeneratedSummary] = useState('')
   const [showAISummaryModal, setShowAISummaryModal] = useState(false)
 
-  const showSavedArticle = useCallback((article) => {
-    const fields = {
+  const formFromArticle = useCallback(article => ({
       title: article.title || '',
       content: article.content || '',
       category: article.category || '',
       tags: Array.isArray(article.tags) ? article.tags.join(', ') : article.tags || '',
       excerpt: article.excerpt || '',
       publishedAt: formatISOToText(article.published_at),
-    }
+    }), [formatISOToText])
+
+  const showSavedArticle = useCallback((article) => {
+    const fields = formFromArticle(article)
     setFormData(fields)
     setSavedForm(fields)
     setErrors({})
     setSaveError('')
-  }, [formatISOToText])
+  }, [formFromArticle])
 
   useEffect(() => {
     if (!(isEdit && id)) return
@@ -178,7 +194,7 @@ function ArticleEditor({ id }) {
   const validateForm = (workingCopy) => {
     const newErrors = {}
 
-    if (!workingCopy && !formData.title.trim()) {
+    if (!workingCopy && (!formData.title.trim() || formData.title.trim() === '未命名笔记')) {
       newErrors.title = '请输入文章标题'
     } else if (!workingCopy && formData.title.trim().length < 2) {
       newErrors.title = '标题至少需要 2 个字符'
@@ -196,7 +212,7 @@ function ArticleEditor({ id }) {
       newErrors.category = '请输入文章分类'
     }
 
-    if (!workingCopy && !formData.tags.trim()) {
+    if (!workingCopy && !formData.tags.split(',').some(tag => tag.trim())) {
       newErrors.tags = '请输入文章标签'
     }
 
@@ -260,6 +276,7 @@ function ArticleEditor({ id }) {
       setSaving(true)
       try {
         await articleApi.discardRevision(id, revision.revision_id)
+        recovery.saved()
         setRevision(null)
         showSavedArticle(initialArticle)
         adminToast.saveSuccess('已恢复线上版本')
@@ -273,7 +290,11 @@ function ArticleEditor({ id }) {
 
   const handleSave = async (status) => {
     const workingCopy = published && status === 'draft'
-    const validationResult = validateForm(workingCopy)
+    const validationResult = validateForm(status === 'draft')
+    if (!isEdit && status === 'draft' && !formData.title.trim() && !formData.content.trim()) {
+      adminToast.saveError('请先填写标题或正文')
+      return
+    }
     if (!validationResult.valid) {
       // Build detailed error message with error details
       const fieldNames = {
@@ -315,7 +336,7 @@ function ArticleEditor({ id }) {
     setSaveError('')
 
     try {
-      const title = formData.title.trim()
+      const title = formData.title.trim() || (workingCopy ? '' : '未命名笔记')
       const previous = revision || initialArticle
       // 表单只显示到分钟。未改日期时保留服务端的精度和时区。
       const publishedAt = previous && formData.publishedAt === formatISOToText(previous.published_at)
@@ -324,7 +345,7 @@ function ArticleEditor({ id }) {
       const articleData = {
         title,
         content: formData.content,
-        excerpt: formData.excerpt.trim() || (workingCopy ? '' : formData.content.substring(0, 100)),
+        excerpt: formData.excerpt.trim() || (status === 'draft' ? '' : formData.content.substring(0, 100)),
         category: formData.category.trim(),
         tags: formData.tags
           .split(',')
@@ -337,6 +358,7 @@ function ArticleEditor({ id }) {
 
       if (workingCopy) {
         const copy = await articleApi.saveRevision(id, articleData)
+        recovery.saved()
         setRevision(copy)
         showSavedArticle(copy)
         adminToast.saveSuccess('修订稿已保存，线上文章保持不变')
@@ -348,6 +370,7 @@ function ArticleEditor({ id }) {
         const response = await articleRepository.updateArticle(id, articleData)
         if (response.error) throw response.error
 
+        recovery.saved()
         adminToast.saveSuccess(
           status === 'published' ? '文章已发布' : '草稿已保存',
         )
@@ -362,13 +385,14 @@ function ArticleEditor({ id }) {
         showSavedArticle(response.data)
       } else {
         // 新文章：传递临时 ID 用于图片迁移
-        const createData = { ...articleData, slug: generateSlug(title), temp_article_id: tempArticleId }
+        const createData = { ...articleData, slug: generateSlug(title) || tempArticleId, temp_article_id: tempArticleId }
         const response = await articleRepository.createArticle(createData)
         if (response.error) {
           adminToast.saveError(`保存失败: ${response.error.message}`)
           return
         }
 
+        recovery.saved()
         adminToast.saveSuccess(
           status === 'published' ? '文章已发布' : '草稿已保存',
         )
@@ -475,11 +499,13 @@ function ArticleEditor({ id }) {
         {hasUnsavedChanges && (
           <span className='unsaved-indicator'>
             <AlertCircle size={16} />
-            有未保存的更改{' '}
+            有未保存的更改{recovery.notice && ' · ' + recovery.notice}
           </span>
         )}
       </div>
 
+      <ArticleVersions id={id} current={formData} version={version} recovery={recovery}
+        fromArticle={formFromArticle} restore={restoreVersion} disabled={saving} />
       {published && (
         <div className='revision-notice'>
           <span>{revision ? '正在编辑已保存的修订稿。' : '本文已发布。'}保存修订稿不会改变线上内容。</span>
@@ -519,7 +545,7 @@ function ArticleEditor({ id }) {
               className={`input-minimal ${errors.category ? 'input-error' : ''}`}
               value={formData.category}
               onChange={handleChange}
-              placeholder='输入分类'
+              placeholder='发布前填写，可先保存草稿'
               disabled={saving}
             />
           </div>
@@ -535,7 +561,7 @@ function ArticleEditor({ id }) {
               className={`input-minimal ${errors.tags ? 'input-error' : ''}`}
               value={formData.tags}
               onChange={handleChange}
-              placeholder='输入标签，用逗号分隔'
+              placeholder='发布前填写，多个标签用逗号分隔'
               disabled={saving}
             />
           </div>

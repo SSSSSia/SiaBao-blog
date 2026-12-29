@@ -23,6 +23,7 @@ import frontmatter
 
 from app.core.config import get_settings
 from app.schemas.article import ArticleListItem
+from app.services import article_history
 from app.services.article_search import SearchMatch, match_markdown, match_metadata
 
 settings = get_settings()
@@ -561,6 +562,20 @@ class ArticleConflictError(Exception):
     """线上版本或工作副本已变化，本次操作不能覆盖它。"""
 
 
+def _history_path(article_id: str) -> Path:
+    return DATA_DIR / "history" / f"{article_id}.json"
+
+
+async def article_versions(article_id: str, version: str | None = None) -> list | dict | None:
+    async with _index_lock:
+        if article_id not in _load_index():
+            return None
+        rows = article_history.load(_history_path(article_id))
+        if version is not None:
+            return next((row for row in rows if row["id"] == version), None)
+        return [{k: row[k] for k in ("id", "title", "kind", "saved_at")} for row in rows]
+
+
 def _revision_path(article_id: str) -> Path:
     # 只在持有索引锁且确认 ID 存在后使用，避免写入公开目录或 posts。
     return DATA_DIR / "revisions" / f"{article_id}.json"
@@ -599,7 +614,8 @@ async def save_revision(article_id: str, data: dict) -> dict | None:
             return None
         if meta["status"] != "published":
             raise ArticleConflictError("仅已发布的文章可以保存修订稿")
-        _check_version(meta, data)
+        previous = _check_version(meta, data)
+        article_history.archive(_history_path(article_id), previous)
         revision = {**data, "revision_id": str(uuid4())}
         path = _revision_path(article_id)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -617,7 +633,8 @@ async def discard_revision(article_id: str, revision_id: str) -> bool:
         meta = _load_index(for_write=True).get(article_id)
         if not meta:
             return False
-        _check_version(meta, {"revision_id": revision_id})
+        previous = _check_version(meta, {"revision_id": revision_id})
+        article_history.archive(_history_path(article_id), previous)
         _revision_path(article_id).unlink()
         return True
 
@@ -703,6 +720,9 @@ async def update_article(article_id: str, article_data: dict) -> dict | None:
             "updated_at": updated_meta["updated_at"],
         }
 
+        article_history.archive(
+            _history_path(article_id), {**existing_meta, "content": post.content}, revision
+        )
         index_data[article_id] = updated_meta
         _save_article_files(md_file, content, frontmatter_data, index_data)
         if revision:
@@ -752,6 +772,7 @@ async def delete_article(article_id: str) -> bool:
 
         # 只有正文和索引都已移除，才处理工作副本及未被其他文章引用的图片。
         pending.unlink()
+        _history_path(article_id).unlink(missing_ok=True)
         _revision_path(article_id).unlink(missing_ok=True)
         from app.services.image_cleanup import delete_images_by_article
         delete_images_by_article(article_id)

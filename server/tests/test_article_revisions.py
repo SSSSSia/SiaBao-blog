@@ -135,3 +135,45 @@ async def test_status_change_keeps_uploads_and_handles_index_unavailable(site):
     assert (await client.get(path)).status_code == 503
     assert (await client.get("/api/articles")).status_code == 503
     assert repo.INDEX_FILE.read_bytes() == b"{"
+
+async def test_version_history_private_preview_no_live_changes(site):
+    client, path, fields, app = site
+    url = path + "/history"
+    assert (await client.get(url)).json()["data"] == []
+    first = (await client.put(path + "/revision", json=fields)).json()["data"]
+    second = (await client.put(path + "/revision", json={**first, "content": "草稿版本二"})).json()["data"]
+    assert (await client.put(path, json={**second, "status": "published", "content": "公开版本三"})).status_code == 200
+    history = await client.get(url)
+    assert "no-store" in history.headers["cache-control"]
+    versions = history.json()["data"]
+    assert len(versions) == 3
+    assert all("content" not in v and v["saved_at"] for v in versions)
+    docs = [(await client.get(url + "/" + v["id"])).json()["data"] for v in versions]
+    assert {v["content"] for v in docs} == {"正式正文", "仅修订可见", "草稿版本二"}
+    assert (await client.get(path)).json()["data"]["content"] == "公开版本三"
+    assert (await client.get(url + "/missing")).status_code == 404
+    app.dependency_overrides.clear()
+    assert (await client.get(url)).status_code == 401
+    assert (await client.get(url + "/" + versions[0]["id"])).status_code == 401
+
+
+async def test_version_history_retention_draft_and_delete(site):
+    client, path, _, _ = site
+    await client.put(path, json={"status": "draft"})
+    for number in range(32):
+        assert (await client.put(path, json={"content": f"笔记 {number}"})).status_code == 200
+    versions = (await client.get(path + "/history")).json()["data"]
+    assert len(versions) == 30
+    assert (await client.get(path + "/history/" + versions[0]["id"])).json()["data"]["content"] == "笔记 30"
+    await client.delete(path)
+    assert (await client.get(path + "/history")).status_code == 404
+    assert not list((repo.DATA_DIR / "history").glob("*.json"))
+
+async def test_quick_note_cannot_bypass_publish_validation(site):
+    client, _, _, _ = site
+    response = await client.post("/api/articles", json={
+        "title": "备忘", "slug": "note", "content": "不完整的笔记", "category": "", "tags": [],
+    })
+    path = "/api/articles/" + response.json()["data"]["id"]
+    assert (await client.put(path, json={"status": "published"})).status_code == 422
+    assert (await client.get(path)).status_code == 404
