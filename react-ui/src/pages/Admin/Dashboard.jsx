@@ -1,168 +1,95 @@
-import { useCallback, useEffect, useState } from 'react'
-import './Dashboard.css'
+import { useState } from 'react'
+import { keepPreviousData, QueryClient, useQuery } from '@tanstack/react-query'
+import { CalendarDays, Eye, Files, FolderOpen, PenLine, RotateCw, Tags } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { statisticsApi } from '../../api/statistics'
 import Heatmap from './Heatmap'
 import AudiencePanel from './AudiencePanel'
 import OperationsPanel from './OperationsPanel'
+import './Dashboard.css'
 
-const EMPTY_STATS = {
-  totalArticles: 0,
-  publishedArticles: 0,
-  draftCount: 0,
-  categoryCount: 0,
-  tagCount: 0,
-  totalViews: 0,
+const overview = [
+  { key: 'total_articles', label: '文章总数', icon: Files, tone: 'violet' },
+  { key: 'total_views', label: '总浏览量', icon: Eye, tone: 'blue' },
+  { key: 'category_count', label: '分类数', icon: FolderOpen, tone: 'teal' },
+  { key: 'tag_count', label: '标签数', icon: Tags, tone: 'amber' },
+]
+const number = new Intl.NumberFormat('zh-CN')
+const calendar = new Intl.DateTimeFormat('zh-CN', {
+  timeZone: 'Asia/Shanghai', year: 'numeric', month: 'long', day: 'numeric', weekday: 'long',
+})
+
+function Retry({ name, retry }) {
+  return <div className="dashboard-retry" role="alert">
+    <span>{name}暂时无法加载</span>
+    <button type="button" onClick={retry} aria-label={'重试加载' + name}>
+      <RotateCw size={14} aria-hidden="true" /> 重试
+    </button>
+  </div>
 }
 
-// 缓存统计数据 5 分钟；热力图按年份分 key 缓存（切换年份不用回源）
-const CACHE_DURATION = 5 * 60 * 1000
-let cachedStats = null
-let cachedHeatmaps = {} // {[year|'default']: {dates, year, years}}
-let cacheTime = 0
+function Overview({ client }) {
+  const stats = useQuery({
+    queryKey: ['overview'], queryFn: () => statisticsApi.getStatistics(),
+  }, client)
+  if (stats.isError) return <Retry name="概览" retry={() => stats.refetch()} />
+  const data = stats.data?.data ?? stats.data
+  return <dl className="dashboard-overview" aria-label="博客概览" aria-busy={stats.isPending}>
+    {overview.map(item => (
+      <div key={item.key} className="dashboard-card dashboard-stat">
+        <dt>
+          <span className={'stat-symbol stat-' + item.tone}><item.icon size={20} aria-hidden="true" /></span>
+          {item.label}
+        </dt>
+        <dd>
+          <strong>{data?.[item.key] == null ? '—' : number.format(data[item.key])}</strong>
+          {item.key === 'total_articles' && data?.published_articles != null && data?.draft_count != null && (
+            <span>已发布 {number.format(data.published_articles)} · 草稿 {number.format(data.draft_count)}</span>
+          )}
+        </dd>
+      </div>
+    ))}
+  </dl>
+}
 
-function Dashboard() {
-  const [stats, setStats] = useState(EMPTY_STATS)
-  const [heatmap, setHeatmap] = useState(null) // 当前年份的 dates 数据
-  const [heatmapYear, setHeatmapYear] = useState(null) // 生效年份
-  const [heatmapYears, setHeatmapYears] = useState([]) // 有文章的全部年份（降序）
-  const [heatmapLoading, setHeatmapLoading] = useState(true)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-
-  // 按年加载热力图：命中缓存秒出，否则请求后端（year=null → 后端默认最新有文章的年份）
-  const loadHeatmap = useCallback(async (year) => {
-    const cacheKey = year || 'default'
-    if (cachedHeatmaps[cacheKey]) {
-      const hit = cachedHeatmaps[cacheKey]
-      setHeatmap(hit.dates)
-      setHeatmapYear(hit.year)
-      setHeatmapYears(hit.years)
-      setHeatmapLoading(false)
-      return
-    }
-
-    setHeatmapLoading(true)
-    try {
+function WritingPanel({ client }) {
+  const [year, setYear] = useState(null)
+  const map = useQuery({
+    queryKey: ['writing', year],
+    queryFn: async () => {
       const response = await statisticsApi.getHeatmap(year)
-      const data = response?.data || response || {}
-      const payload = {
-        dates: data.dates || {},
-        year: data.year ?? null,
-        years: data.years || [],
-      }
-      cachedHeatmaps[cacheKey] = payload
-      // 后端可能对不存在的年份回退到最新年，按生效年份再存一份
-      if (payload.year != null) cachedHeatmaps[payload.year] = payload
-      setHeatmap(payload.dates)
-      setHeatmapYear(payload.year)
-      setHeatmapYears(payload.years)
-    } catch (err) {
-      console.error('加载写作热力图失败:', err)
-    } finally {
-      setHeatmapLoading(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    const loadStats = async () => {
-      setLoading(true)
-      setError('')
-
-      try {
-        // 检查缓存
-        const now = Date.now()
-        if (cachedStats && now - cacheTime < CACHE_DURATION) {
-          setStats(cachedStats)
-        } else {
-          const statsResponse = await statisticsApi.getStatistics()
-          // request.js 已经返回了 data 字段的内容，不需要再访问 .data
-          const data = statsResponse?.data || statsResponse || {}
-
-          // 转换后端数据格式到前端格式
-          const transformedStats = {
-            totalArticles: data.total_articles || 0,
-            publishedArticles: data.published_articles || 0,
-            draftCount: data.draft_count || 0,
-            categoryCount: data.category_count || 0,
-            tagCount: data.tag_count || 0,
-            totalViews: data.total_views || 0,
-          }
-
-          cachedStats = transformedStats
-          cacheTime = now
-          setStats(transformedStats)
-        }
-      } catch (err) {
-        console.error('加载仪表盘统计失败:', err)
-        setError(err?.message || '加载失败')
-      } finally {
-        setLoading(false)
-      }
-    }
-
-    loadStats()
-  }, [])
-
-  useEffect(() => {
-    loadHeatmap(null)
-  }, [loadHeatmap])
-
-  const handleYearChange = useCallback(
-    (y) => {
-      if (y) loadHeatmap(y)
+      const data = response?.data ?? response
+      // 初次不传年份，返回后用实际年份复用同一份记录。
+      if (data?.year && data.year !== year) client.setQueryData(['writing', data.year], data)
+      return data
     },
-    [loadHeatmap],
-  )
+    placeholderData: keepPreviousData,
+  }, client)
+  if (map.isError) return <Retry name="写作活跃度" retry={() => map.refetch()} />
+  if (map.isPending) return <p role="status" className="dashboard-card dashboard-wait">正在加载写作活跃度…</p>
+  return <Heatmap key={map.data.year} data={map.data.dates} year={map.data.year}
+    years={map.data.years} onYearChange={setYear} busy={map.isFetching} />
+}
+
+export default function Dashboard() {
+  // 后台独立使用内存缓存，离开页面不向前台或本机存储留存管理员数据。
+  const [client] = useState(() => new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: 5 * 60_000, refetchOnWindowFocus: false } },
+  }))
 
   return (
-    <div className='dashboard-page fade-in'>
-      <h1>仪表盘</h1>
-
-      {error && (
-        <p
-          className='text-secondary'
-          style={{ color: '#ef4444', marginBottom: '16px' }}
-        >
-          统计加载失败: {error}
-        </p>
-      )}
-
-      <div className='stats-grid'>
-        <div className='stat-card'>
-          <h3>文章总数</h3>
-          <p className='stat-number'>{loading ? '-' : stats.totalArticles}</p>
-          <p className='stat-detail'>
-            已发布: {loading ? '-' : stats.publishedArticles} | 草稿:{' '}
-            {loading ? '-' : stats.draftCount}
-          </p>
-        </div>
-        <div className='stat-card'>
-          <h3>分类数</h3>
-          <p className='stat-number'>{loading ? '-' : stats.categoryCount}</p>
-        </div>
-        <div className='stat-card'>
-          <h3>标签数</h3>
-          <p className='stat-number'>{loading ? '-' : stats.tagCount}</p>
-        </div>
-        <div className='stat-card'>
-          <h3>总浏览量</h3>
-          <p className='stat-number'>{loading ? '-' : stats.totalViews}</p>
-        </div>
+    <div className="dashboard-page">
+      <div className="dashboard-heading">
+        <h1>仪表盘</h1>
+        <span className="dashboard-date"><CalendarDays size={15} aria-hidden="true" />{calendar.format(new Date())}</span>
+        <Link to="/admin/articles/new" className="dashboard-create">
+          <PenLine size={16} aria-hidden="true" /> 写文章
+        </Link>
       </div>
-
+      <Overview client={client} />
       <OperationsPanel />
       <AudiencePanel />
-
-      {!heatmapLoading && (
-        <Heatmap
-          data={heatmap || {}}
-          year={heatmapYear}
-          years={heatmapYears}
-          onYearChange={handleYearChange}
-        />
-      )}
+      <WritingPanel client={client} />
     </div>
   )
 }
-
-export default Dashboard
