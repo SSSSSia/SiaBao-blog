@@ -149,11 +149,6 @@
   cursor: not-allowed;
 }
 
-.article-like-btn-liked {
-  color: var(--color-white) !important;
-  background: var(--color-gray-900) !important;
-}
-
 /* ===================================
    文章底部信息
    =================================== */
@@ -638,29 +633,6 @@
   .article-meta {
     font-size: 0.8125rem;
     gap: var(--space-2);
-  }
-
-  .article-actions {
-    flex-direction: row;
-    gap: var(--space-2);
-    flex-wrap: wrap;
-  }
-
-  .article-like-btn {
-    flex: 1;
-    min-width: 120px;
-    justify-content: center;
-    padding: var(--space-2) var(--space-3);
-    font-size: 0.875rem;
-  }
-
-  .article-like-btn svg {
-    width: 16px;
-    height: 16px;
-  }
-
-  .share-button {
-    min-width: 120px;
   }
 
   .article-tags {

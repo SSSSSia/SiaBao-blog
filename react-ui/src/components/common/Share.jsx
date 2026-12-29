@@ -81,6 +81,7 @@ export default function Share({ title, url }) {
               <h3 className="share-modal-title">分享文章</h3>
               <button
                 className="share-modal-close"
+                aria-label="关闭分享"
                 onClick={() => setShowModal(false)}
               >
                 <X size={20} />
@@ -96,6 +97,7 @@ export default function Share({ title, url }) {
                   <input
                     type="text"
                     className="share-link-input"
+                    aria-label="文章链接"
                     value={url}
                     readOnly
                   />

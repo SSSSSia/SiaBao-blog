@@ -37,6 +37,7 @@ import './Reading.css'
 
 // 评论功能开关 - 设置为 false 隐藏评论功能
 const COMMENT_FEATURE_ENABLED = false
+const compactLikes = new Intl.NumberFormat('zh-CN', { notation: 'compact', maximumFractionDigits: 1 })
 
 const normalizeSlug = (value) =>
   String(value || '')
@@ -483,6 +484,8 @@ function ArticlePage({ id, path }) {
   const selectedSeries = collections.find(item => item.slug === params.get('series')) || collections[0]
   const publicPath = article.public_path || '/articles/' + encodeURIComponent(id)
   const shareUrl = new URL(publicPath + hash, window.location.origin).href
+  const likeLabel = `${isLiked ? '已点赞' : '点赞'} (${likeCount})`
+  const compactLikeLabel = likeCount < 10000 ? `点赞 ${likeCount}` : compactLikes.format(likeCount)
   const publishedDate = getPublishedDate(article)
   const updated = dayjs(article.updated_at || article.updatedAt || null)
 
@@ -557,15 +560,17 @@ function ArticlePage({ id, path }) {
                   )}
                 </div>
 
-                <div className='article-actions'>
+                <div className='article-actions' role='group' aria-label='文章操作'>
                   <button
-                    className={`article-like-btn ${isLiked ? 'article-like-btn-liked' : ''}`}
+                    type='button'
+                    className='article-like-btn'
+                    aria-label={likeLabel}
+                    aria-pressed={isLiked}
                     onClick={handleLike}
                   >
                     <Heart size={20} fill={isLiked ? 'currentColor' : 'none'} />
-                    <span>
-                      {isLiked ? '已点赞' : '点赞'} ({likeCount})
-                    </span>
+                    <span className='action-label-wide'>{likeLabel}</span>
+                    <span className='action-label-compact'>{compactLikeLabel}</span>
                   </button>
 
                   <LibraryActions id={id} />

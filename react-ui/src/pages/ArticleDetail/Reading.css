@@ -68,7 +68,7 @@
 .reading-controls { position: relative; z-index: 20; }
 .article-detail-page .reading-action,
 .article-detail-page .back-button,
-.article-detail-page .article-actions :is(.article-like-btn, .share-button),
+.article-detail-page .article-actions > button,
 .reading-popover button, .reading-resume button,
 .reading-image-toolbar button, .reading-copy-code, .article-toc button {
   font: inherit;
@@ -90,23 +90,31 @@
 }
 .reading-action, .reading-popover button, .reading-image-toolbar button,
 .reading-resume button, .article-toc button:not(.mobile-toc-close) { display: inline-flex; }
-.article-detail-page .article-actions :is(.article-like-btn, .share-button, .reading-action) {
+.article-detail-page .article-actions > button {
   flex: 0 1 auto;
   border-color: var(--reading-border);
   color: var(--text-primary);
 }
-.article-detail-page .article-actions .reading-action[aria-pressed='true'] {
-  background: var(--reading-tint);
-  border-color: var(--color-accent);
-}
+.article-actions .action-label-compact { display: none; }
 .article-detail-page .reading-controls > button { border-color: var(--reading-border); }
 .article-detail-page .back-button { padding-inline: 4px 10px; }
-.article-detail-page :is(.reading-topline, .article-actions, .reading-resume, .article-toc, .reading-code-bar) button:hover:not(:disabled),
+.article-detail-page :where(.reading-topline, .article-actions, .reading-resume, .article-toc, .reading-code-bar) button:hover:not(:disabled),
 .reading-image-toolbar button:hover:not(:disabled) {
   color: var(--text-primary);
   background: var(--bg-tertiary);
   box-shadow: none;
   transform: none;
+}
+.article-detail-page .article-actions > button[aria-pressed='true'] {
+  background: var(--reading-tint);
+  border-color: var(--color-accent);
+}
+@media (width > 768px) {
+  .article-detail-page .article-actions .article-like-btn[aria-pressed='true'] {
+    background: var(--color-gray-900);
+    border-color: var(--reading-border);
+    color: var(--color-white);
+  }
 }
 .reading-popover {
   position: absolute;
@@ -259,6 +267,7 @@
     top: auto;
     bottom: max(20px, env(safe-area-inset-bottom));
     right: 16px;
+    min-height: 44px;
     padding: 10px 12px;
     border-radius: 8px;
   }
@@ -268,24 +277,56 @@
   .article-detail-page .article-toc { height: auto; }
   .article-toc .toc-item a { padding-block: 11px; }
 }
+@media (pointer: coarse) {
+  .article-detail-page :is(.article-actions, .reading-topline, .reading-code, .reading-resume, .article-toc) button,
+  .reading-image-toolbar button { min-height: 44px; min-width: 44px; }
+}
 @media (max-width: 768px) {
   .article-detail-page { --reading-header: 57px; }
   .article-detail-page .main.article-detail-main { padding-top: 20px; }
   .article-detail-page .article-detail-grid { padding-inline: 18px; }
   .article-detail-page .article-meta { gap: 6px 12px; }
-  .article-detail-page .article-actions :is(.reading-action, .article-like-btn, .share-button) {
-    padding: 7px 8px;
-    font-size: .8rem;
-    gap: 4px;
+  .article-detail-page:not(.is-focused) .article-actions {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-items: stretch;
   }
+  .article-detail-page .article-actions > button {
+    min-width: 0;
+    min-height: 44px;
+    padding: 6px 4px;
+    gap: 6px;
+  }
+  .article-actions .action-label-wide { display: none; }
+  .article-actions .action-label-compact { display: inline; font-variant-numeric: tabular-nums; }
+  .article-actions > button > svg { width: 18px; height: 18px; flex-shrink: 0; }
+  /* 浏览器禁用存储时，提示独占下一行，不挤走分享按钮。 */
+  .article-actions > [role='status'] { grid-column: 1 / -1; order: 1; }
+  .article-detail-page .reading-topline button,
+  .article-detail-page .article-completion .reading-action { min-height: 44px; }
+  .article-detail-page .back-button { padding-inline: 10px; border-color: var(--reading-border); }
+  .article-detail-page .mobile-toc-toggle { right: 18px; }
+  .is-focused .reading-controls { top: 20px; right: 18px; }
+  .is-focused .reading-controls > button { padding-inline: 8px; gap: 4px; }
+  .reading-setting-row {
+    display: grid;
+    grid-template-columns: 2.5em repeat(3, minmax(0, 1fr));
+  }
+  .reading-setting-row output { text-align: center; }
+  .reading-clear-confirm { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .article-detail-page .article-content :is(h1, h2) { font-size: 1.4em; }
   .article-detail-page .article-content h3 { font-size: 1.2em; }
   .reading-topline { margin-bottom: 20px; }
 }
+@media (max-width: 560px) {
+  .article-detail-page .article-actions > button {
+    flex-direction: column;
+    min-height: 56px;
+    gap: 3px;
+    padding: 7px 2px;
+    font-size: clamp(.75rem, 3.6vw, .8125rem);
+  }
+}
 @media (max-width: 480px) {
   .article-detail-page { --reading-header: 53px; }
-}
-@media (pointer: coarse) {
-  .article-detail-page :is(.article-actions, .reading-topline, .reading-code, .reading-resume, .article-toc) button,
-  .reading-image-toolbar button { min-height: 44px; min-width: 44px; }
 }

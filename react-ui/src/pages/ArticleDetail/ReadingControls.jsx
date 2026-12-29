@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  Bookmark, BookOpen, Clock3, Minus, Plus, Scan, SlidersHorizontal, X,
+  Bookmark, BookOpen, Clock3, ClockCheck, Minus, Plus, Scan, SlidersHorizontal, X,
 } from 'lucide-react'
 import {
   clearReadingHistory, clearReadingLibrary, saveSettings, toggleReadingItem, useReadingLibrary,
@@ -12,6 +12,7 @@ export function LibraryActions({ id }) {
   const [temporary, setTemporary] = useState(false)
   const saved = favorites.has(String(id))
   const queued = readLater.has(String(id))
+  const LaterIcon = queued ? ClockCheck : Clock3
   const toggle = (key) => setTemporary(!toggleReadingItem(key, id))
   return (
     <>
@@ -19,8 +20,12 @@ export function LibraryActions({ id }) {
         <Bookmark size={16} fill={saved ? 'currentColor' : 'none'} />
         {saved ? '已收藏' : '收藏'}
       </button>
-      <button className='reading-action' aria-pressed={queued} onClick={() => toggle('readLater')}>
-        <Clock3 size={16} />{queued ? '已加入稍后读' : '稍后读'}
+      <button
+        className='reading-action' aria-pressed={queued} aria-label={queued ? '已加入稍后读' : '稍后读'}
+        onClick={() => toggle('readLater')}
+      >
+        <LaterIcon size={16} />
+        <span>{queued && <span className='action-label-wide'>已加入</span>}稍后读</span>
       </button>
       {temporary && <small role='status'>浏览器未能保存，仅在此标签页生效。</small>}
     </>
@@ -128,7 +133,7 @@ export function ReadingControls({ settings, setSettings, focused, setFocused, on
           {confirm ? (
             <>
               <p>将清除本浏览器全部收藏、稍后读、阅读进度、已读标记与字号宽度设置。</p>
-              <div className='reading-setting-row'>
+              <div className='reading-setting-row reading-clear-confirm'>
                 <button onClick={() => setConfirm(false)}>取消</button>
                 <button className='reading-clear' onClick={clear}>确认清除</button>
               </div>

@@ -28,6 +28,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-4);
+  /* 横屏切回桌面布局时，不沿用抽屉的位移动画。 */
+  transition: none;
 }
 
 .header-nav-link {
@@ -36,6 +38,7 @@
   color: var(--text-secondary);
   position: relative;
   padding: var(--space-1) 0;
+  transition-property: color, background-color, border-color;
 }
 
 .header-nav-link:hover,
