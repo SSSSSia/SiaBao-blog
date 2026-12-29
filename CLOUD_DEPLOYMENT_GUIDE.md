@@ -96,10 +96,10 @@ docker compose -f docker-compose.prod.yml logs -f --tail=200
 
 ## 7. 健康检查
 
-生产容器只在内部网络开放 5000 端口。进入后端容器检查服务与公开订阅。
+生产容器只在内部网络开放 5000 端口。进入后端容器检查服务与站点地图。
 
 ```bash
-docker compose -f docker-compose.prod.yml --env-file server/.env exec -T backend python -c "import urllib.request as http, xml.etree.ElementTree as xml; print(http.urlopen('http://127.0.0.1:5000/health').status); print(xml.parse(http.urlopen('http://127.0.0.1:5000/rss.xml')).getroot().tag)"
+docker compose -f docker-compose.prod.yml --env-file server/.env exec -T backend python -c "import urllib.request as http, xml.etree.ElementTree as xml; print(http.urlopen('http://127.0.0.1:5000/health').status); print(xml.parse(http.urlopen('http://127.0.0.1:5000/sitemap.xml')).getroot().tag)"
 ```
 
 宿主机上检查 Nginx。
@@ -125,7 +125,7 @@ curl -f http://127.0.0.1/health
 
 1. **配置 DNS 解析**
 
-   为根域名与 `www` 子域名配置解析。文章规范链接、RSS 和站点地图默认使用 `https://www.<DOMAIN>`。
+   为根域名与 `www` 子域名配置解析。文章规范链接和站点地图默认使用 `https://www.<DOMAIN>`。
 
 2. **设置 DOMAIN 环境变量**
 
@@ -166,4 +166,4 @@ curl -f http://127.0.0.1/health
 
 推送到 `main` 后，在 [Actions](https://github.com/SSSSSia/SiaBao-blog/actions) 检查部署结果。仅文档和工作流变更默认跳过部署。手动更新时应先确认工作区没有未保存的改动，获取目标提交并按第 6 节重新同步对应的构建产物。
 
-上线后检查 `/rss.xml` 和 `/sitemap.xml` 返回 XML，抽查一条可读文章链接和原 ID 地址。文章应显示同一标题和正文，未发布的地址应返回 HTTP 404。私有内容目录与派生静态页分开存放，正常发文无需重新部署。
+上线后检查 `/sitemap.xml` 返回 XML，抽查一条可读文章链接和原 ID 地址。文章应显示同一标题和正文，未发布的地址应返回 HTTP 404。私有内容目录与派生静态页分开存放，正常发文无需重新部署。

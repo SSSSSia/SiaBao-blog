@@ -25,7 +25,8 @@ def test_gateway_routes(compose, config):
     text = (ROOT / "docker/nginx" / config).read_text(encoding="utf-8")
     assert f"server backend:{port};" in text
     routes = re.findall(r"location ~ (\S+) \{[^}]*proxy_pass http://backend;", text)
-    for path in ("/articles/key", "/posts/中文", "/rss.xml", "/sitemap.xml", "/robots.txt"):
+    for path in ("/articles/key", "/posts/中文", "/sitemap.xml", "/robots.txt"):
         assert any(re.match(pattern, path) for pattern in routes)
-    for path in ("/articles", "/articles/", "/admin/articles/key/edit", "/assets/index.js", "/rssXxml"):
+    for path in ("/articles", "/articles/", "/admin/articles/key/edit", "/assets/index.js", "/rss.xml", "/sitemapXxml"):
         assert not any(re.match(pattern, path) for pattern in routes)
+    assert re.search(r"location = /rss\.xml\s*\{\s*return 410;", text)

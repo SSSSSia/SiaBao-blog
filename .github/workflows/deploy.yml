@@ -242,7 +242,7 @@ jobs:
               exit 1
             fi
 
-            echo "Checking public XML feeds..."
-            docker compose -f docker-compose.prod.yml --env-file "$PROJECT_DIR/server/.env" exec -T backend python -c "import urllib.request as http, xml.etree.ElementTree as xml; [xml.parse(http.urlopen('http://127.0.0.1:5000/' + file, timeout=15)) for file in ('rss.xml', 'sitemap.xml')]"
-            echo "Public feeds check passed"
+            echo "Checking sitemap..."
+            docker compose -f docker-compose.prod.yml --env-file "$PROJECT_DIR/server/.env" exec -T backend python -c "import urllib.request as http, xml.etree.ElementTree as xml; xml.parse(http.urlopen('http://127.0.0.1:5000/sitemap.xml', timeout=15))"
+            echo "Sitemap check passed"
             echo "=== Deployment Complete ==="

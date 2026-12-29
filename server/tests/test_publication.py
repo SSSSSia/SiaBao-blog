@@ -1,8 +1,7 @@
-"""从实际写入路由到公开网页、RSS 和站点地图，全部使用临时内容目录。"""
+"""从实际写入路由到公开网页和站点地图，全部使用临时内容目录。"""
 import asyncio
 import json
 import re
-from email.utils import parsedate_to_datetime
 from html import unescape
 from urllib.parse import quote
 from xml.etree import ElementTree as ET
@@ -77,7 +76,8 @@ async def test_canonical_preview_includes_sanitized_html_and_loadable_app(client
     assert html.count("<h1") == 1
     assert "<strong>加粗</strong>" in html and html.count("<blockquote>") == 1
     assert 'id="原理-1"' in html
-    assert 'src="/assets/index-' in html and 'href="/rss.xml"' in html
+    assert 'src="/assets/index-' in html
+    assert '/rss.xml' not in html and 'application/rss+xml' not in html
     assert f'href="{BASE}{PATH}"' in html and "untrusted.invalid" not in html
     assert 'property="og:type" content="article"' in html
     assert 'property="og:image" content="https://www.example.org/' in html
@@ -93,6 +93,16 @@ async def test_canonical_preview_includes_sanitized_html_and_loadable_app(client
     assert (await asyncio.wait_for(repo.get_article_by_slug(SLUG), timeout=1))["id"] == key
 
 
+async def test_no_subscription_output_after_publication(client):
+    from app.services.publication import read_publication
+
+    await create(client)
+    assert await read_publication("/rss.xml") is None
+    assert (await client.get("/rss.xml")).status_code == 404
+    assert (await client.head("/rss.xml")).status_code == 404
+    assert BASE + "/rss.xml" not in await urls(client)
+
+
 async def test_publish_edit_revision_withdraw_republish_delete(client):
     draft = await create(client, status="draft", title="非公开内容")
     key = draft["id"]
@@ -104,33 +114,31 @@ async def test_publish_edit_revision_withdraw_republish_delete(client):
             assert response.status_code == 404 and "noindex" in response.text
             assert "非公开内容" not in response.text and "正文" not in response.text
         assert BASE + PATH not in await urls(client)
-        assert not (await xml(client, "/rss.xml")).findall("./channel/item")
 
     await absent()
     published = await update(client, key, status="published", title="已公开")
     assert "已公开" in (await client.get(PATH)).text
     assert BASE + PATH in await urls(client) and BASE + old not in await urls(client)
-    item = (await xml(client, "/rss.xml")).find("./channel/item")
-    assert item.findtext("title") == "已公开" and item.findtext("link") == BASE + PATH
-    assert item.findtext("description") == "第一版 & 摘要"
-    assert parsedate_to_datetime(item.findtext("pubDate")).hour == 7
-    guid = item.findtext("guid")
-    assert guid and key in guid
+    info = structured((await client.get(PATH)).text)
+    assert info["headline"] == "已公开" and info["url"] == BASE + PATH
+    assert info["description"] == "第一版 & 摘要"
+    assert info["datePublished"] == "2026-01-20T07:00:00Z"
 
     revision = await client.put(f"{API}/{key}/revision", json={
         "title": "未发布修订", "content": "私有笔记", "base_updated_at": published["updated_at"],
     })
     assert revision.status_code == 200
-    for path in (PATH, old, "/rss.xml", "/sitemap.xml"):
+    for path in (PATH, old, "/sitemap.xml"):
         body = (await client.get(path)).text
         assert "未发布修订" not in body and "私有笔记" not in body
     await update(client, key, base_updated_at=published["updated_at"], status="published",
                  revision_id=revision.json()["data"]["revision_id"],
                  title="已更新", content="### 版本二\n\n新正文", excerpt="新版摘要")
     assert "新正文" in (await client.get(old)).text
-    item = (await xml(client, "/rss.xml")).find("./channel/item")
-    assert item.findtext("title") == "已更新" and item.findtext("guid") == guid
-    assert item.findtext("description") == "新版摘要"
+    updated = structured((await client.get(PATH)).text)
+    assert updated["headline"] == "已更新" and updated["url"] == info["url"]
+    assert updated["description"] == "新版摘要"
+    assert BASE + PATH in await urls(client)
     await update(client, key, status="draft")
     await absent()
     await update(client, key, status="published")
@@ -165,7 +173,7 @@ print("<script>代码</script>")
     assert "<strong>安全</strong>" in html and "$x + y$" in html
     assert "graph TD" in html and "&lt;script&gt;代码" in html
     assert unescape(re.search(r"<title>(.*?)</title>", html)[1]).startswith(title)
-    assert (await xml(client, "/rss.xml")).findtext("./channel/item/title") == title
+    assert BASE + PATH in await urls(client)
 
 
 async def test_import_robots_fallback_and_out_of_band_changes(client):
@@ -173,7 +181,7 @@ async def test_import_robots_fallback_and_out_of_band_changes(client):
         "---\ntitle: 导入标题\nslug: sample\nstatus: published\n---\n\n导入正文".encode())})
     key = response.json()["data"]["article"]["id"]
     assert "导入正文" in (await client.get("/posts/sample")).text
-    assert (await xml(client, "/rss.xml")).findtext("./channel/item/title") == "导入标题"
+    assert BASE + "/posts/sample" in await urls(client)
     robots = await client.get("/robots.txt")
     assert robots.headers["content-type"].startswith("text/plain")
     assert f"Sitemap: {BASE}/sitemap.xml" in robots.text and "Disallow: /admin" in robots.text
@@ -185,7 +193,6 @@ async def test_import_robots_fallback_and_out_of_band_changes(client):
     assert "站外修复后的正文" in (await client.get("/posts/sample")).text
     path.unlink()
     assert (await client.get("/posts/sample")).status_code == 404
-    assert "导入标题" not in (await client.get("/rss.xml")).text
     assert BASE + "/posts/sample" not in await urls(client)
 
 

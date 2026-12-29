@@ -8,15 +8,11 @@
   overflow-wrap: anywhere;
 }
 #public-reader nav {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
   padding: 1.3rem 0;
   margin-bottom: 3.5rem;
   border-bottom: 1px solid #8884;
 }
-#public-reader nav a:first-child { font-size: 1.4rem; letter-spacing: -.04em; font-weight: 650; }
-#public-reader nav a { font-size: .95rem; text-decoration: none; }
+#public-reader nav a { font-size: 1.4rem; letter-spacing: -.04em; font-weight: 650; text-decoration: none; }
 #public-reader a { color: inherit; text-underline-offset: .24em; text-decoration: underline; }
 #public-reader a:hover { text-decoration-color: #a280c9; }
 #public-reader .published { font-size: .9rem; opacity: .75; margin: .8rem 0 2.5rem; }

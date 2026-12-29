@@ -1,4 +1,4 @@
-"""通过受控路径返回可直接阅读的 HTML 和订阅文件，后台仍由前端 SPA 处理。"""
+"""通过受控路径返回可直接阅读的 HTML 和站点索引，后台仍由前端 SPA 处理。"""
 import logging
 
 from fastapi import APIRouter, Request, Response
@@ -15,7 +15,6 @@ _HEADERS = {
     "Referrer-Policy": "strict-origin-when-cross-origin",
 }
 _TYPES = {
-    "/rss.xml": "application/rss+xml",
     "/sitemap.xml": "application/xml",
     "/robots.txt": "text/plain",
 }
@@ -23,7 +22,6 @@ _TYPES = {
 
 @router.api_route("/articles/{key:path}", methods=["GET", "HEAD"])
 @router.api_route("/posts/{key:path}", methods=["GET", "HEAD"])
-@router.api_route("/rss.xml", methods=["GET", "HEAD"])
 @router.api_route("/robots.txt", methods=["GET", "HEAD"])
 @router.api_route("/sitemap.xml", methods=["GET", "HEAD"])
 async def published_content(request: Request) -> Response:

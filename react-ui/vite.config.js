@@ -35,7 +35,7 @@ export default defineConfig(({ mode }) => {
     // 代理配置：将 /api 请求转发到 FastAPI 后端
     server: {
       proxy: {
-        '^/(rss\\.xml|sitemap\\.xml|robots\\.txt)$': { target: apiProxyTarget, changeOrigin: true },
+        '^/(sitemap\\.xml|robots\\.txt)$': { target: apiProxyTarget, changeOrigin: true },
         '/api': {
           target: apiProxyTarget,
           changeOrigin: true,

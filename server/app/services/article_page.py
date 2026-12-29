@@ -114,7 +114,7 @@ def _head(row: dict, description: str, base: str) -> str:
     return "\n    ".join(head)
 
 
-def render_page(row: dict, content: str, base: str) -> tuple[str, str]:
+def render_page(row: dict, content: str, base: str) -> str:
     template, compiler = assets()
     body = _markdown(content, compiler)
     title = escape(row["title"])
@@ -128,11 +128,11 @@ def render_page(row: dict, content: str, base: str) -> tuple[str, str]:
     published = timestamp(row.get("published_at") or row["created_at"])
     article = (
         f'<div id="root" data-article-id="{escape(row["id"])}" data-article-path="{escape(row["public_path"])}">'
-        '<main id="public-reader"><nav><a href="/">SiaBao</a><a href="/rss.xml">RSS 订阅</a></nav>'
+        '<main id="public-reader"><nav><a href="/">SiaBao</a></nav>'
         f'<article>{heading}<p class="published"><time datetime="{published}">{published[:10]}</time>'
         f' · {escape(row.get("category") or "未分类")}</p>{body}</article>'
         '<footer><a href="/articles">全部文章</a></footer></main></div>'
     )
     # 先拆分模板再插入内容，用户的标题和正文不参与模板替换。
     before, after = template.split(CONTAINER)
-    return before.replace(TITLE, _head(row, summary, base)) + article + after, summary
+    return before.replace(TITLE, _head(row, summary, base)) + article + after

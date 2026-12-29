@@ -40,7 +40,7 @@ services:
     container_name: my-blog-nginx
     restart: unless-stopped
     ports:
-      # 本地 5173 和 80 使用同一网关，文章直达、订阅与 API 都经过后端。
+      # 本地 5173 和 80 使用同一网关，文章直达、站点地图与 API 都经过后端。
       - "5173:80"
       - "80:80"
       - "443:443"

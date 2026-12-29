@@ -9,8 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://www.siabao.top/" target="_blank">访问博客</a> •
-  <a href="https://www.siabao.top/rss.xml">订阅 RSS</a>
+  <a href="https://www.siabao.top/" target="_blank">访问博客</a>
 </p>
 
 <p align="center">
@@ -42,7 +41,7 @@
 
 ### 特色功能
 
-- **文章分享与订阅** - 发布时自动生成可直接阅读的 HTML、文章摘要、Open Graph、结构化数据、[RSS](https://www.siabao.top/rss.xml) 和[站点地图](https://www.siabao.top/sitemap.xml)。可读地址 `/posts/<slug>` 与原 `/articles/<id>` 共享阅读记录。
+- **文章分享** - 发布时自动生成可直接阅读的 HTML、文章摘要、Open Graph、结构化数据和[站点地图](https://www.siabao.top/sitemap.xml)。可读地址 `/posts/<slug>` 与原 `/articles/<id>` 共享阅读记录。
 
 - **知识星图（Explore）** - 基于 Canvas + `d3-force` 的可视化图谱，融合博客标签/分类信号与实时 GitHub Trending 仓库，支持缩放、拖拽、命中检测；可选 AI 洞察生成（SSE 流式）
 
@@ -167,7 +166,7 @@ cd react-ui
 npm run dev
 ```
 
-开发入口为 [localhost:5173](http://localhost:5173)。开发模式由 Vite 提供交互页面。可直接访问 `http://localhost:9090/posts/<slug>` 检查静态 HTML，访问 `http://localhost:9090/rss.xml` 验证本地订阅。
+开发入口为 [localhost:5173](http://localhost:5173)。开发模式由 Vite 提供交互页面。可直接访问 `http://localhost:9090/posts/<slug>` 检查静态 HTML，访问 `http://localhost:9090/sitemap.xml` 验证站点地图。
 
 ### Docker 部署
 

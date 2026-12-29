@@ -93,9 +93,9 @@ cat ~/.ssh/github_actions_deploy
 1. GitHub Actions 检出本次提交，运行 ESLint、前端测试和生产构建，再用同一版页面模板与 Markdown 编译器运行后端测试。同步前执行 `docker compose config --quiet`，并在隔离容器中运行 `nginx -t` 校验开发网关。
 2. Actions 将该提交及其历史打成 Git bundle，通过 SSH 和 rsync 将包送到项目的 `.git/` 目录，同时同步 `react-ui/dist/`。服务器更新代码时无需连接 GitHub。多次发布按顺序执行，避免同时写入前端目录。
 3. 服务器校验 Git 包，确认提交号与本次工作流一致后才更新代码。包缺失、损坏或版本不一致时停止部署。更新会覆盖受 Git 跟踪的本地修改，请将私有文章、上传内容和 `server/.env` 保持在版本控制之外。
-4. 服务器检查前端入口、共享编译器和配置。镜像构建成功后重启容器，检查 Nginx 和后端服务，再从容器内读取并解析 RSS 和站点地图。
+4. 服务器检查前端入口、共享编译器和配置。镜像构建成功后重启容器，检查 Nginx 和后端服务，再从容器内读取并解析站点地图。
 
-公开文章页通过两种 Nginx 配置中的专用路由到达后端。部署后从公网核对 [RSS](https://www.siabao.top/rss.xml)、[站点地图](https://www.siabao.top/sitemap.xml) 和 [robots.txt](https://www.siabao.top/robots.txt)。从 RSS 选择一篇，分别打开条目的 `link` 和 `guid`，两者应显示同一篇文章。停用 JavaScript 后，查看源代码仍能读到标题、正文和规范地址。不存在的文章应返回 HTTP 404。
+公开文章页通过两种 Nginx 配置中的专用路由到达后端。部署后从公网核对[站点地图](https://www.siabao.top/sitemap.xml) 和 [robots.txt](https://www.siabao.top/robots.txt)。从 `/api/articles?status=published` 选择一篇，分别打开 `public_path` 和 `/articles/<id>`，两者应显示同一篇文章。停用 JavaScript 后，查看源代码仍能读到标题、正文和规范地址。不存在的文章应返回 HTTP 404。
 
 ### 部署触发条件
 
@@ -224,7 +224,7 @@ Waiting for services to start...
 Checking service status...
 Nginx health check passed
 Backend health check passed
-Public feeds check passed
+Sitemap check passed
 === Deployment Complete ===
 ```
 
