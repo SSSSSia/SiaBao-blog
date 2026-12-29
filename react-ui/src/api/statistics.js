@@ -10,6 +10,8 @@ const API_BASE = '/api/articles';
  * 统计 API
  */
 export const statisticsApi = {
+  getActivity: (days) => get(`${API_BASE}/activity?days=${days}`),
+
   /**
    * 获取博客统计数据（需要管理员权限）
    * @returns {Promise<{data: {

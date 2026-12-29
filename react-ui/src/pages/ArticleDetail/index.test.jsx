@@ -181,7 +181,8 @@ describe('文章详情', () => {
 
   it('读至正文末尾自动标为已读，移除旧续读提示，可手动恢复为未读', async () => {
     savePosition('guide', { fraction: 0.45 })
-    openArticle(() => success(article))
+    const details = vi.fn(() => success(article))
+    openArticle(details)
     await screen.findByText(/继续阅读/)
     const content = screen.getByText('第一段正文。').closest('.article-content')
     vi.spyOn(content, 'getBoundingClientRect').mockReturnValue({ top: -1800, height: 2400 })
@@ -194,6 +195,7 @@ describe('文章详情', () => {
     expect(screen.getByRole('button', { name: /标为已读/ })).toBeInTheDocument()
     expect(screen.queryByText(/继续阅读/)).toBeNull()
     expect(readPosition('guide')).toBeNull()
+    expect(details.mock.calls.filter(([url]) => url === '/api/articles/activity')).toHaveLength(1)
   })
 
   it('专栏与引用不可用时文章照常阅读', async () => {

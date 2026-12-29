@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import './Dashboard.css'
 import { statisticsApi } from '../../api/statistics'
 import Heatmap from './Heatmap'
+import AudiencePanel from './AudiencePanel'
 
 const EMPTY_STATS = {
   totalArticles: 0,
@@ -147,6 +148,8 @@ function Dashboard() {
           <p className='stat-number'>{loading ? '-' : stats.totalViews}</p>
         </div>
       </div>
+
+      <AudiencePanel />
 
       {!heatmapLoading && (
         <Heatmap

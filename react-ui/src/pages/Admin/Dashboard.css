@@ -209,3 +209,33 @@
     padding: var(--space-3);
   }
 }
+
+/* 手机仪表盘独立留出菜单栏，滚动长图时不会被悬浮按钮挡住。 */
+@media (max-width: 768px) {
+  .admin-layout:has(.dashboard-page) .admin-mobile-toggle { top: 8px; left: 16px; }
+  body.admin-sidebar-open .admin-layout:has(.dashboard-page) .admin-mobile-toggle { left: 190px; }
+  .admin-main:has(.dashboard-page) {
+    margin-top: 60px;
+    min-height: 0;
+    height: calc(100dvh - 60px);
+    padding: 8px 16px 28px;
+  }
+  .dashboard-page.fade-in { animation: none; }
+  .dashboard-page h1 {
+    position: fixed;
+    top: 8px;
+    left: 76px;
+    margin: 0;
+    font-size: 1.22rem;
+    line-height: 44px;
+  }
+  .dashboard-page .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; gap: 10px; }
+  .dashboard-page .stat-card { padding: 14px; }
+  .dashboard-page .stat-card h3 { margin: 0 0 3px; }
+  .dashboard-page .stat-number { font-size: 1.44rem; overflow-wrap: anywhere; }
+  .dashboard-page .stat-detail { margin: 4px 0 0; font-size: .7rem; }
+  .dashboard-page .audience, .dashboard-page .heatmap-section { margin-top: 14px; }
+  .dashboard-page .heatmap-section { padding: 14px; }
+  .dashboard-page .heatmap-header, .dashboard-page .heatmap-header-left { flex-wrap: wrap; gap: 6px; }
+  .dashboard-page .heatmap-header h3 { margin: 0; white-space: nowrap; }
+}

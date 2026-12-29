@@ -7,6 +7,7 @@ import { AuthProvider } from './providers/AuthProvider'
 import { UnsavedChangesProvider } from './providers/UnsavedChangesProvider'
 import ProtectedRoute from './components/auth/ProtectedRoute'
 import { ToastContainer } from 'react-toastify'
+import usePublicActivity from './hooks/usePublicActivity'
 import { useTheme } from './hooks/useTheme'
 import { retryLazy } from './utils/retryLazy'
 import 'react-toastify/dist/ReactToastify.css'
@@ -49,6 +50,7 @@ const NotFound = () => (
 )
 
 function SiteAppearance() {
+  usePublicActivity()
   const { theme } = useTheme()
   const admin = useLocation().pathname.startsWith('/admin')
   useLayoutEffect(() => {

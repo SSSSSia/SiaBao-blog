@@ -1,10 +1,13 @@
 # -*- coding: utf-8 -*-
 """Articles API routes."""
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import Response
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.services import activity
 
 from app.api.deps import get_admin_user, get_current_user_optional
 from app.core import R, not_found_response
@@ -66,6 +69,35 @@ async def get_statistics_endpoint(
     """Get blog statistics (admin only)."""
     stats = await get_statistics()
     return R.ok(data=stats)
+
+
+class Signal(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["page", "finish", "jump"]
+    source: str = Field("", max_length=512)
+    target: str = Field("", max_length=512)
+
+
+def _allow_stats(request: Request) -> bool:
+    return request.headers.get("dnt") != "1" and request.headers.get("sec-gpc") != "1"
+
+
+@router.post("/activity", status_code=204)
+async def record_activity(request: Request, event: Signal) -> Response:
+    if _allow_stats(request):
+        await activity.record(event.kind, source=event.source, target=event.target)
+    return Response(status_code=204)
+
+
+@router.get("/activity")
+async def get_activity(response: Response, _admin: Annotated[dict, Depends(get_admin_user)], days: int = 7) -> R:
+    if days not in (7, 30):
+        raise HTTPException(status_code=422, detail="请选择 7 天或 30 天")
+    response.headers["Cache-Control"] = "private, no-store"
+    try:
+        return R.ok(data=await activity.report(days))
+    except (OSError, ValueError) as exc:
+        raise HTTPException(status_code=503, detail="统计文件异常，请检查后重试") from exc
 
 
 @router.get("/count")
@@ -136,6 +168,7 @@ async def list_articles(
 
 @router.get("/search")
 async def search_articles_endpoint(
+    request: Request,
     q: str = Query("", description="Search keyword"),
     status: str | None = Query(None, description="Filter by status"),
     category: str | None = Query(None, description="Filter by category"),
@@ -169,6 +202,8 @@ async def search_articles_endpoint(
         page=page,
         page_size=page_size,
     )
+    if q.strip() and page == 1 and not is_admin and _allow_stats(request):
+        await activity.record("search", query=q, found=total > 0)
     return R.ok(
         data={
             "articles": articles,
@@ -367,9 +402,13 @@ async def import_article(
 
 
 @router.post("/{article_id}/views")
-async def increment_article_views_endpoint(article_id: str) -> R:
+async def increment_article_views_endpoint(article_id: str, request: Request) -> R:
     """Increment article view count."""
     new_count = await increment_views(article_id)
+    if new_count is None:
+        return not_found_response(message="Article not found")
+    if _allow_stats(request):
+        await activity.record("view", source=article_id)
     return R.ok(message="View recorded", data={"views": new_count})
 
 

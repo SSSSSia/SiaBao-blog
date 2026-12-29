@@ -1,3 +1,4 @@
+import { allowActivity } from '../../hooks/usePublicActivity'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import dayjs from 'dayjs'
@@ -247,6 +248,7 @@ function ArticlePage({ id, path }) {
 
         // 不把网络等待放进 Transition，否则慢统计请求会连带阻塞目录和路由跳转。
         const loadSupplementary = async () => {
+          if (!allowActivity()) return
           // 增加浏览量（非关键）
           try {
             const views = await articleRepository.incrementViews(currentArticle.id)

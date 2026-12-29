@@ -218,7 +218,7 @@ async def unlike_article(article_id: str) -> int:
     return await decrement_article_likes(article_id)
 
 
-async def increment_views(article_id: str) -> int:
+async def increment_views(article_id: str) -> int | None:
     """Increment the view count for an article.
 
     Args:

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation, useNavigationType } from 'react-router-dom'
 import { readPosition, savePosition, setArticleRead } from '../../utils/readingLibrary'
+import { recordActivity } from '../../hooks/usePublicActivity'
 import { resolveSection } from './articleContent'
 
 function topMargin() {
@@ -42,6 +43,7 @@ export default function useReadingProgress(id, contentRef, prepared) {
   const [resume, setResume] = useState(() => hash || autoResume ? null : readPosition(id))
   const pending = useRef(null)
   const endHandled = useRef(false)
+  const finished = useRef(null)
 
   useLayoutEffect(() => {
     contentRef.current?.replaceChildren(prepared.fragment.cloneNode(true))
@@ -74,6 +76,10 @@ export default function useReadingProgress(id, contentRef, prepared) {
       pending.current = null
       // 只在到达文末时标记一次，浏览页脚时尊重手动取消已读的选择。
       if (value.fraction >= 0.99) {
+        if (finished.current !== id) {
+          finished.current = id
+          recordActivity({ kind: 'finish', source: '/articles/' + encodeURIComponent(id) })
+        }
         if (!endHandled.current) setArticleRead(id, true)
         endHandled.current = true
       } else {

@@ -1,0 +1,130 @@
+.audience {
+  --ink: #474083;
+  margin-top: var(--space-5);
+  padding: var(--space-4);
+  background: var(--bg-primary);
+  border: 1px solid var(--bg-tertiary);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-size: .875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.audience-controls, .audience-caption, .audience-period, .audience-pair,
+.audience li, .audience-post {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.audience h3, .audience h4 { margin: 0; font-size: .9rem; font-weight: 600; }
+.audience h3 { margin-right: auto; font-size: 1.05rem; }
+.audience-period { gap: 2px; padding: 3px; background: #f1f2f5; border-radius: 8px; }
+.audience-period button, .audience-refresh, .audience-post, .audience-bars button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  border-radius: 5px;
+  padding: 0;
+}
+.audience-period button { min-height: 31px; padding: 0 13px; font-size: .8rem; color: #575866; }
+.audience-period button[aria-pressed=true] {
+  background: white;
+  box-shadow: 0 1px 4px #24233c14;
+  font-weight: 600;
+  color: var(--ink);
+}
+.audience-refresh { display: grid; place-items: center; width: 32px; height: 32px; color: var(--text-secondary); }
+.audience-refresh:hover, .audience-post:is(:hover, [aria-pressed=true]) { background: #f3f3fa; color: var(--ink); }
+.audience-summary {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+  margin: 18px 0 22px;
+  border-radius: 8px;
+  background: #f7f7fb;
+  padding: 14px 18px;
+}
+.audience-summary span, .audience-caption span, .audience-note, .audience-ticks {
+  font-size: .77rem;
+  color: #666779;
+}
+.audience-summary strong { display: block; font-size: 1.35rem; font-weight: 600; }
+.audience-main, .audience-breakdown {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 28px;
+}
+.audience-main > *, .audience-breakdown > * { min-width: 0; }
+.audience .admin-select { max-width: 300px; }
+.audience .admin-select-trigger { min-width: 0; }
+.audience .admin-select-caret { flex: none; }
+.audience .admin-select-trigger > span:first-child, .audience li span:not(.audience-pair) {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.audience .admin-select-option { overflow-wrap: anywhere; }
+.audience-caption { margin: 14px 0 8px; justify-content: space-between; flex-wrap: wrap; gap: 0; }
+.audience-bars, .audience-ticks { display: flex; text-align: center; }
+.audience-bars {
+  height: 110px;
+  margin-top: 10px;
+  background: repeating-linear-gradient(#ececf3 0 1px, transparent 1px 33.33%);
+  border-bottom: 1px solid #dcdae8;
+}
+.audience-bars button {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-width: 0;
+  height: 100%;
+  flex: 1;
+  border-radius: 0;
+}
+.audience-bars button span {
+  min-height: 2px;
+  width: 65%;
+  max-width: 36px;
+  background: #aba9dc;
+  border-radius: 4px 4px 0 0;
+}
+.audience-bars button[aria-pressed=true] span { background: #625ca4; }
+.audience-bars button.unobserved span { background: #dbdae6; min-height: 0; }
+.audience-bars button[aria-pressed=true] { background: #6966a40b; }
+.audience-ticks { font-size: .68rem; margin-top: 6px; }
+.audience-ticks { justify-content: space-between; }
+.audience-ticks:has(> span:nth-child(7)) > span { flex: 1; }
+.audience-note { margin: 10px 0 0; line-height: 1.7; }
+.audience ol { margin: 10px 0 0; padding: 0; }
+.audience li { min-height: 30px; justify-content: space-between; font-size: .82rem; }
+.audience li b { margin-left: auto; font-weight: 550; }
+.audience-post { width: 100%; min-height: 38px; padding: 5px 8px; text-align: left; }
+.audience-post span:first-child { color: var(--text-secondary); font-size: .75rem; flex: none; }
+.audience-breakdown {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr);
+  border-top: 1px solid var(--bg-tertiary);
+  padding: 18px 0 8px;
+  margin-top: 20px;
+}
+.audience-pair { min-width: 0; flex: 1; gap: 6px; }
+.audience-pair span { flex: 1; }
+.audience-pair svg { flex: none; color: var(--text-secondary); }
+
+@media (max-width: 980px) {
+  .audience-main { grid-template-columns: 1fr; gap: 18px; }
+  .audience-breakdown { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+  .audience-breakdown > :last-child { grid-column: 1 / -1; }
+  .audience-post { min-height: 42px; }
+}
+
+@media (max-width: 550px) {
+  .audience { padding: 14px; }
+  .audience-controls { gap: 4px; }
+  .audience-period button { padding: 0 9px; min-height: 34px; }
+  .audience-summary { grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0; }
+  .audience .admin-select { max-width: none; }
+  .audience-ticks { font-size: .62rem; }
+}

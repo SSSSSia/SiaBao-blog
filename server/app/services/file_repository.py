@@ -1135,7 +1135,7 @@ async def get_article_views(article_id: str) -> int:
         return views_data.get(article_id, 0)
 
 
-async def increment_article_views(article_id: str) -> int:
+async def increment_article_views(article_id: str) -> int | None:
     """Increment the view count for an article.
 
     Args:
@@ -1145,6 +1145,8 @@ async def increment_article_views(article_id: str) -> int:
         New view count
     """
     async with _index_lock:
+        if _load_index().get(article_id, {}).get('status') != 'published' or not has_article_file(article_id):
+            return None
         views_data = _load_views()
         current_count = views_data.get(article_id, 0)
         views_data[article_id] = current_count + 1
