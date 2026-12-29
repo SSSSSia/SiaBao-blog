@@ -9,7 +9,6 @@
 - 文章保存后自动迁移临时目录到正式目录
 """
 import hashlib
-import shutil
 from pathlib import Path
 from typing import Annotated
 
@@ -17,6 +16,7 @@ from fastapi import APIRouter, Depends, File, Form, Response, UploadFile
 from pydantic import BaseModel
 
 from app.services import file_repository as repo, media_library as library
+from app.services.image_cleanup import UPLOAD_DIR as UPLOAD_BASE_DIR
 
 from app.api.deps import get_admin_user
 from app.core import R
@@ -27,9 +27,6 @@ router = APIRouter(prefix="/upload", tags=["File Upload"])
 ALLOWED_EXTENSIONS = library.EXTENSIONS
 # 最大文件大小 5MB
 MAX_FILE_SIZE = 5 * 1024 * 1024
-
-# 上传基础目录
-UPLOAD_BASE_DIR = Path(__file__).parent.parent.parent / "public" / "uploads"
 
 
 def calculate_file_hash(content: bytes) -> str:
@@ -257,66 +254,3 @@ async def list_article_images(
         })
     except Exception as e:
         return R.error(message=f"获取图片列表失败: {str(e)}")
-
-
-def migrate_temp_images(temp_article_id: str, real_article_id: str) -> dict:
-    """
-    迁移临时目录图片到正式目录.
-
-    在创建新文章后调用，将 temp_* 目录中的图片迁移到正式的文章目录。
-    同时更新文章内容中的图片路径引用。
-
-    Args:
-        temp_article_id: 临时文章 ID（如 temp_1234567890_abc123）
-        real_article_id: 真实的文章 UUID
-
-    Returns:
-        迁移统计信息，包含 migrated_count 和 updated_paths
-    """
-    import logging
-    logger = logging.getLogger(__name__)
-
-    temp_dir = library.folder_path(UPLOAD_BASE_DIR, temp_article_id)
-    real_dir = library.folder_path(UPLOAD_BASE_DIR, real_article_id)
-
-    if not temp_dir.exists():
-        return {"migrated_count": 0, "updated_paths": {}}
-
-    try:
-        # 创建正式目录
-        real_dir.mkdir(parents=True, exist_ok=True)
-
-        migrated_count = 0
-        updated_paths = {}
-
-        # 迁移所有文件
-        for file_path in temp_dir.iterdir():
-            if file_path.is_file() and not file_path.is_symlink():
-                dest_path = real_dir / file_path.name
-                shutil.move(str(file_path), str(dest_path))
-                migrated_count += 1
-
-                # 记录路径映射
-                old_path = f"/public/uploads/{temp_article_id}/{file_path.name}"
-                new_path = f"/public/uploads/{real_article_id}/{file_path.name}"
-                updated_paths[old_path] = new_path
-
-
-        # 只移除已迁空的临时目录。
-        try:
-            temp_dir.rmdir()
-            logger.debug(f"Removed temp directory: {temp_dir}")
-        except OSError as e:
-            logger.warning(f"Could not remove temp directory: {temp_dir}, error: {e}")
-
-        return {
-            "migrated_count": migrated_count,
-            "updated_paths": updated_paths,
-        }
-    except Exception as e:
-        logger.error(f"Migration failed: {str(e)}")
-        return {
-            "migrated_count": 0,
-            "updated_paths": {},
-            "error": str(e),
-        }

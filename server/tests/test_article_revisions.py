@@ -87,10 +87,10 @@ async def test_legacy_save_cannot_unpublish_but_explicit_status_change_can(site)
     assert (await client.get(path)).json()["data"]["content"] == "正式正文"
     assert (await client.put(path, json={"status": "draft"})).status_code == 200
     assert (await client.get(path)).status_code == 404
-    assert (await client.put(path, json={"status": "draft", "content": "草稿中"})).status_code == 200
+    assert (await client.put(path, json={"status": "draft", "content": "已补齐内容，准备重新发布的草稿"})).status_code == 200
     assert (await client.put(path + "/revision", json=fields)).status_code == 409
     assert (await client.put(path, json={"status": "published"})).status_code == 200
-    assert (await client.get(path)).json()["data"]["content"] == "草稿中"
+    assert (await client.get(path)).json()["data"]["content"] == "已补齐内容，准备重新发布的草稿"
 
 
 async def test_summary_uses_saved_revision_and_delete_clears_it(site, monkeypatch):
@@ -177,3 +177,76 @@ async def test_quick_note_cannot_bypass_publish_validation(site):
     path = "/api/articles/" + response.json()["data"]["id"]
     assert (await client.put(path, json={"status": "published"})).status_code == 422
     assert (await client.get(path)).status_code == 404
+
+async def test_quick_notes_preserve_the_first_public_url_and_require_real_fields(site):
+    client, *_ = site
+    first = None
+    for n in range(2):
+        new = await client.post("/api/articles", json={
+            "title": "未命名笔记", "slug": "未命名笔记", "content": "草稿", "temp_article_id": f"temp_2026_note{n}",
+        })
+        assert new.status_code == 201
+        post = new.json()["data"]
+        assert post["slug"] != "未命名笔记"
+        path = "/api/articles/" + post["id"]
+        draft = {"title": "短", "content": "短", "category": "随笔", "tags": ["备忘"]}
+        assert (await client.put(path, json=draft)).is_success
+        assert (await client.put(path, json={"status": "published"})).status_code == 422
+        ready = {**draft, "title": "重复标题", "content": "写完再发布的一篇短笔记正文。", "status": "published"}
+        assert (await client.put(path, json=ready)).status_code == 200
+        listing = repo.public_index()
+        first = first or (post["id"], listing[post["id"]]["public_path"])
+        assert first[1].startswith("/posts/")
+        assert listing[first[0]]["public_path"] == first[1]
+        if n:
+            assert listing[post["id"]]["public_path"] != first[1]
+
+
+async def test_new_post_retry_is_idempotent_preserves_images_and_detects_conflicts(site, tmp_path, monkeypatch):
+    from app.api import upload
+
+    client, *_ = site
+    root = tmp_path / "uploads"
+    monkeypatch.setattr(upload, "UPLOAD_BASE_DIR", root)
+    folder = root / "temp_new_note"
+    folder.mkdir(parents=True)
+    (folder / "photo.png").write_bytes(b"valid")
+    url = "/public/uploads/temp_new_note/photo.png"
+    body = {
+        "title": "拍摄记录", "slug": "journal", "content": "保存图片的个人笔记\n\n![预览](" + url + ")",
+        "excerpt": url, "temp_article_id": folder.name,
+    }
+    new = (await client.post("/api/articles", json=body)).json()["data"]
+    again = (await client.post("/api/articles", json=body)).json()["data"]
+    assert again["id"] == new["id"]
+    assert len(repo._load_index()) == 2
+    assert (root / new["id"] / "photo.png").read_bytes() == b"valid"
+    assert new["id"] in again["content"] and new["id"] in again["excerpt"]
+    assert not (folder / "photo.png").exists()
+    changed = await client.post("/api/articles", json={**body, "content": "原稿的另一个版本"})
+    assert changed.status_code == 409
+    assert len(repo._load_index()) == 2
+
+
+async def test_creating_post_requires_readable_temporary_image_and_never_loses_it_on_failure(site, tmp_path, monkeypatch):
+    from app.api import upload
+
+    client, *_ = site
+    root = tmp_path / "uploads"
+    monkeypatch.setattr(upload, "UPLOAD_BASE_DIR", root)
+    payload = {"title": "新笔记", "slug": "note", "content": "![图](/public/uploads/temp_42/a.png)",
+               "temp_article_id": "temp_42"}
+    assert (await client.post("/api/articles", json=payload)).status_code == 409
+    source = root / "temp_42/a.png"
+    source.parent.mkdir(parents=True)
+    source.write_bytes(b"image")
+    with monkeypatch.context() as patch:
+        def unavailable(*args):
+            raise OSError("disk full")
+
+        patch.setattr(repo, "_save_article_files", unavailable)
+        with pytest.raises(OSError):
+            await repo.create_article(payload, "temp_42")
+    assert source.read_bytes() == b"image"
+    assert (await client.post("/api/articles", json=payload)).status_code == 201
+    assert len(repo._load_index()) == 2

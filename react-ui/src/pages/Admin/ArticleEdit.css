@@ -214,6 +214,9 @@
   border-radius: var(--radius-sm);
   padding: var(--space-5);
   max-width: 450px;
+  max-height: 90dvh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
   width: 90%;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
   animation: slideUp 0.3s cubic-bezier(0.4, 0, 0.2, 1);

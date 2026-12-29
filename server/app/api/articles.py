@@ -324,7 +324,8 @@ async def update_existing_article(
         if current and current.status == "draft":
             effective = {**current.model_dump(), **article_data.model_dump(exclude_unset=True)}
             if (not effective["category"].strip() or not any(t.strip() for t in effective["tags"])
-                    or not effective["content"].strip() or effective["title"].strip() in {"", "未命名笔记"}):
+                    or len(effective["content"].strip()) < 10 or len(effective["title"].strip()) < 2
+                    or effective["title"].strip() == "未命名笔记"):
                 raise HTTPException(status_code=422, detail="请到编辑页补齐标题、正文、分类和标签后再发布")
             if not article_data.base_updated_at:
                 article_data.base_updated_at = current.updated_at

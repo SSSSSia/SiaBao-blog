@@ -30,7 +30,7 @@ class ArticleCreate(ArticleBase):
     """Article creation schema."""
 
     temp_article_id: str | None = Field(
-        None,
+        None, max_length=160, pattern=r"^temp_[A-Za-z0-9_-]+$",
         description="临时文章 ID，用于迁移临时上传的图片（如 temp_1234567890_abc123）"
     )
     published_at: datetime | None = Field(None, description="发布时间")

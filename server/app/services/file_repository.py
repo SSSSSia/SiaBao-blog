@@ -17,7 +17,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Literal
 from urllib.parse import quote
-from uuid import uuid4
+from uuid import NAMESPACE_URL, uuid4, uuid5
 
 import frontmatter
 
@@ -183,13 +183,16 @@ def _generate_slug(title: str, existing_slugs: set[str]) -> str:
     while "--" in base_slug:
         base_slug = base_slug.replace("--", "-")
     # Remove leading/trailing dashes
-    base_slug = base_slug.strip("-")
+    base_slug = base_slug.strip("-")[:200]
+    if not base_slug:
+        return ""
 
     # Ensure uniqueness
     slug = base_slug
     counter = 1
     while slug in existing_slugs:
-        slug = f"{base_slug}-{counter}"
+        suffix = f"-{counter}"
+        slug = base_slug[:200 - len(suffix)] + suffix
         counter += 1
 
     return slug
@@ -469,15 +472,26 @@ async def create_article(article_data: dict, temp_article_id: str | None = None)
     """
     async with _index_lock:
         index_data = _load_index(for_write=True)
-        existing_slugs = {meta.get("slug", "") for meta in index_data.values()}
-
-        # Generate unique ID and slug
-        article_id = str(uuid4())
+        # 同一新建会话只生成一个 ID。外部导入和未提供会话的旧客户端沿用随机 ID。
+        article_id = str(uuid5(NAMESPACE_URL, "urn:siabao:editor:" + temp_article_id) if temp_article_id else uuid4())
+        previous = index_data.get(article_id)
+        existing_slugs = {row.get("slug", "") for key, row in index_data.items() if key != article_id}
         title = article_data.get("title", "未命名文章")
-        slug = article_data.get("slug") or _generate_slug(title, existing_slugs) or article_id
+        slug = article_data.get("slug")
+        if title.strip() == "未命名笔记" and article_data.get("status", "draft") == "draft":
+            slug = article_id
+        elif not slug or (temp_article_id and (slug in existing_slugs or slug == temp_article_id)):
+            slug = _generate_slug(title, existing_slugs) or article_id
 
-        # Timestamp
-        now = datetime.now(UTC).replace(tzinfo=None).isoformat()
+        content = article_data.get("content", "")
+        excerpt = article_data.get("excerpt")
+        if temp_article_id:
+            from app.services import image_cleanup, media_library
+
+            content, excerpt, names = media_library.remap_temporary_images(
+                content, excerpt, temp_article_id, article_id,
+            )
+        now = previous["created_at"] if previous else datetime.now(UTC).replace(tzinfo=None).isoformat()
 
         # Handle published_at: use provided value, or current time if status is published and no published_at is set
         published_at = article_data.get("published_at")
@@ -492,7 +506,7 @@ async def create_article(article_data: dict, temp_article_id: str | None = None)
             "id": article_id,
             "title": title,
             "slug": slug,
-            "excerpt": article_data.get("excerpt"),
+            "excerpt": excerpt,
             "category": article_data.get("category", "未分类"),
             "tags": article_data.get("tags", []),
             "status": article_data.get("status", "draft"),
@@ -503,56 +517,27 @@ async def create_article(article_data: dict, temp_article_id: str | None = None)
         # 导入也经过此处，先校验待写入的数据，避免无效条目影响后续读取。
         ArticleListItem.model_validate(article_meta)
 
-        # Create frontmatter content
-        frontmatter_data = {
-            "title": article_meta["title"],
-            "slug": article_meta["slug"],
-            "excerpt": article_meta["excerpt"],
-            "category": article_meta["category"],
-            "tags": article_meta["tags"],
-            "status": article_meta["status"],
-            "published_at": article_meta["published_at"],
-            "created_at": article_meta["created_at"],
-            "updated_at": article_meta["updated_at"],
-        }
-
-        content = article_data.get("content", "")
-
-        # Write markdown file
-        _ensure_directories()
         md_file = POSTS_DIR / f"{article_id}.md"
+        if previous:
+            # 网络超时后的原样重试可取回结果，已改写的版本绝不覆盖。
+            if has_article_file(article_id) and all(previous.get(k) == v for k, v in article_meta.items()):
+                stored = _frontmatter_load_file(md_file).content
+                if stored.strip() == content.replace("\r\n", "\n").strip():
+                    return {**previous, "content": stored}
+            raise ArticleConflictError("该笔记已创建且内容有变化，请保留当前输入并前往文章管理核对")
+        if md_file.exists():
+            raise ArticleConflictError("文章目录中已有同名文件，请先核对文章索引")
 
+        _ensure_directories()
+        if temp_article_id:
+            sources = media_library.prepare_temporary_images(
+                image_cleanup.UPLOAD_DIR, temp_article_id, article_id, names,
+            )
         index_data[article_id] = article_meta
+        frontmatter_data = {key: value for key, value in article_meta.items() if key != "id"}
         _save_article_files(md_file, content, frontmatter_data, index_data)
-
-        # 迁移临时图片（如果有）- 必须在 return 之前执行
-        if temp_article_id and temp_article_id.startswith("temp_"):
-            try:
-                from app.api.upload import migrate_temp_images
-                migration_result = migrate_temp_images(temp_article_id, article_id)
-
-                if migration_result.get("migrated_count", 0) > 0:
-                    logger.info(
-                        f"Migrated {migration_result['migrated_count']} image(s) "
-                        f"from {temp_article_id} to {article_id}"
-                    )
-
-                    # 更新文章内容中的图片路径
-                    if migration_result.get("updated_paths"):
-                        updated_content = content
-                        for old_path, new_path in migration_result["updated_paths"].items():
-                            updated_content = updated_content.replace(old_path, new_path)
-
-                        # 如果路径有更新，重新保存文章
-                        if updated_content != content:
-                            md_file = POSTS_DIR / f"{article_id}.md"
-                            post = _frontmatter_load_file(md_file)
-                            _frontmatter_dump_file(md_file, updated_content, post.metadata)
-                            content = updated_content  # 更新 content 变量
-                            logger.info(f"Updated image paths in article {article_id}")
-            except Exception as e:
-                # Don't fail article creation if migration fails
-                logger.warning(f"Failed to migrate images from {temp_article_id}: {e}")
+        if temp_article_id:
+            media_library.release_temporary_images(sources)
 
         # Return full article
         return {**article_meta, "content": content}
@@ -681,6 +666,12 @@ async def update_article(article_id: str, article_data: dict) -> dict | None:
                 and not existing_meta.get("published_at")
             ):
                 updated_meta["published_at"] = datetime.now(UTC).replace(tzinfo=None).isoformat()
+
+        if updated_meta["status"] == "published" and existing_meta["status"] == "draft":
+            existing_slugs = {row.get("slug") for key, row in index_data.items() if key != article_id}
+            slug = existing_meta.get("slug")
+            if slug in {None, "", "未命名笔记", article_id} or slug in existing_slugs:
+                updated_meta["slug"] = _generate_slug(updated_meta["title"], existing_slugs) or article_id
 
         # Allow manual override of published_at
         if "published_at" in article_data:

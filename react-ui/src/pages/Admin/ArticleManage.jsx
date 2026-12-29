@@ -56,6 +56,8 @@ function ArticleManage() {
   const [featuredSavingId, setFeaturedSavingId] = useState(null)
   const [filtersCollapsed, setFiltersCollapsed] = useState(false) // 筛选器折叠状态
   const [selectedIds, setSelectedIds] = useState(new Set()) // 当前页勾选的文章 id
+  const [reviewing, setReviewing] = useState(false)
+  const reviewRequest = useRef(null)
   const [batchSaving, setBatchSaving] = useState(false) // 批量操作进行中
   const [config, setConfig] = useState({
     featured_article_ids: [],
@@ -173,6 +175,8 @@ function ArticleManage() {
   const { current: pageNo, pageSize: pageSizeNo } = pagination
   useEffect(() => {
     setSelectedIds(new Set())
+    setReviewing(false)
+    return () => { reviewRequest.current = null }
   }, [pageNo, pageSizeNo, filters.status, filters.category, debouncedKeyword])
 
   // 当前页全选/部分选中状态（供表头 checkbox 使用）
@@ -245,10 +249,72 @@ function ArticleManage() {
     )
   }
 
-  const handleBatchSetStatus = (status) => {
+  const handlePublish = async (ids) => {
+    if (!ids.length || reviewing || batchSaving) return
+    const request = {}
+    reviewRequest.current = request
+    setReviewing(true)
+    try {
+      const { reviewDrafts, publicationExcerpt } = await import('./publicationChecks')
+      const { invalid, rows, warnings } = await reviewDrafts(ids, articleApi.getDetail)
+      if (reviewRequest.current !== request) return
+      if (invalid) {
+        const { draft, errors } = invalid
+        confirm(
+          `《${draft.title}》还不能发布。${errors.join('，')}。本次未发布任何文章。`,
+          () => navigate('/admin/articles/' + draft.id + '/edit'),
+          { confirmText: '去编辑', cancelText: '取消' },
+        )
+        return
+      }
+      if (!rows.length) {
+        adminToast.saveInfo('所选文章已发布')
+        return
+      }
+
+      const subject = rows.length === 1 ? '《' + rows[0].title + '》' : rows.length + ' 篇草稿'
+      confirm(
+        <>
+          确定要发布{subject}吗？
+          {warnings.length > 0 && (
+            <span className='publish-checks' tabIndex={0}>
+              {warnings.map((message, index) => <span key={index}>{message}</span>)}
+            </span>
+          )}
+        </>,
+        async () => {
+          setBatchSaving(true)
+          try {
+            const results = await Promise.all(rows.map(row => articleRepository.updateArticle(row.id, {
+              status: 'published', base_updated_at: row.updated_at,
+              ...(!row.excerpt?.trim() && { excerpt: publicationExcerpt(row.content) }),
+            })))
+            const failed = results.filter(result => result.error)
+            if (failed.length) {
+              adminToast.saveError(`${failed.length} 篇发布失败，${failed[0].error.message}`)
+            } else {
+              adminToast.saveSuccess(`已发布 ${rows.length} 篇文章`)
+            }
+            refreshAfterBatch()
+          } catch (error) {
+            adminToast.saveError('发布失败，' + error.message)
+          } finally {
+            setBatchSaving(false)
+          }
+        },
+        { confirmText: warnings.length ? '仍然发布' : '确定发布', cancelText: '取消' },
+      )
+    } catch (error) {
+      if (reviewRequest.current === request) adminToast.saveError('发布检查未完成，' + error.message)
+    } finally {
+      if (reviewRequest.current === request) setReviewing(false)
+    }
+  }
+
+  const handleBatchWithdraw = () => {
     const ids = Array.from(selectedIds)
     if (ids.length === 0) return
-    const actionText = status === 'published' ? '发布' : '下线并转为草稿'
+    const actionText = '下线并转为草稿'
     confirm(
       `确定要${actionText}选中的 ${ids.length} 篇文章吗？`,
       async () => {
@@ -256,7 +322,7 @@ function ArticleManage() {
         try {
           const results = await Promise.all(
             ids.map((id) =>
-              articleRepository.updateArticle(id, { status }),
+              articleRepository.updateArticle(id, { status: 'draft' }),
             ),
           )
           const failed = results.filter((r) => r.error)
@@ -330,14 +396,14 @@ function ArticleManage() {
   }
 
   const handleToggleStatus = (article) => {
-    const newStatus = article.status === 'published' ? 'draft' : 'published'
-    const actionText = newStatus === 'published' ? '发布' : '下线并转为草稿'
+    if (article.status === 'draft') return handlePublish([article.id])
+    const actionText = '下线并转为草稿'
     confirm(
       `确定要${actionText}《${article.title}》吗？`,
       async () => {
         try {
           const response = await articleRepository.updateArticle(article.id, {
-            status: newStatus,
+            status: 'draft',
           })
           if (response.error) {
             adminToast.saveError('操作失败: ' + response.error.message)
@@ -591,6 +657,7 @@ function ArticleManage() {
         </div>
       </div>
 
+      {reviewing && <p role='status' className='text-secondary'>正在检查草稿、图片和站内链接…</p>}
       {/* 重构后的渲染逻辑：使用 Stale-while-revalidate 模式 */}
       <div className='article-list table-container'>
         {/* 如果正在加载，且屏幕上已经有数据了，显示半透明覆盖层而不是销毁表格 */}
@@ -627,16 +694,16 @@ function ArticleManage() {
                   <button
                     type='button'
                     className='batch-btn'
-                    onClick={() => handleBatchSetStatus('published')}
-                    disabled={batchSaving}
+                    onClick={() => handlePublish([...selectedIds])}
+                    disabled={batchSaving || reviewing}
                   >
                     <Eye size={15} /> 批量发布
                   </button>
                   <button
                     type='button'
                     className='batch-btn'
-                    onClick={() => handleBatchSetStatus('draft')}
-                    disabled={batchSaving}
+                    onClick={handleBatchWithdraw}
+                    disabled={batchSaving || reviewing}
                   >
                     <EyeOff size={15} /> 批量下线
                   </button>
@@ -644,7 +711,7 @@ function ArticleManage() {
                     type='button'
                     className='batch-btn'
                     onClick={() => handleBatchFeatured(true)}
-                    disabled={batchSaving}
+                    disabled={batchSaving || reviewing}
                   >
                     <Star size={15} /> 加入精选
                   </button>
@@ -652,7 +719,7 @@ function ArticleManage() {
                     type='button'
                     className='batch-btn'
                     onClick={() => handleBatchFeatured(false)}
-                    disabled={batchSaving}
+                    disabled={batchSaving || reviewing}
                   >
                     <Star size={15} /> 移出精选
                   </button>
@@ -660,7 +727,7 @@ function ArticleManage() {
                     type='button'
                     className='batch-btn batch-btn-danger'
                     onClick={handleBatchDelete}
-                    disabled={batchSaving}
+                    disabled={batchSaving || reviewing}
                   >
                     <Trash2 size={15} /> 批量删除
                   </button>
@@ -668,7 +735,7 @@ function ArticleManage() {
                     type='button'
                     className='batch-btn batch-btn-ghost'
                     onClick={() => setSelectedIds(new Set())}
-                    disabled={batchSaving}
+                    disabled={batchSaving || reviewing}
                   >
                     取消选择
                   </button>
@@ -687,7 +754,7 @@ function ArticleManage() {
                         if (el) el.indeterminate = someOnPageSelected
                       }}
                       onChange={toggleSelectAll}
-                      disabled={batchSaving}
+                      disabled={batchSaving || reviewing}
                     />
                   </th>
                   <th>标题</th>
@@ -711,7 +778,7 @@ function ArticleManage() {
                           aria-label={`选择《${article.title}》`}
                           checked={selectedIds.has(article.id)}
                           onChange={() => toggleSelect(article.id)}
-                          disabled={batchSaving}
+                          disabled={batchSaving || reviewing}
                         />
                       </td>
                       <td data-label='标题'>
@@ -770,6 +837,7 @@ function ArticleManage() {
                             e.stopPropagation()
                             handleToggleStatus(article)
                           }}
+                          disabled={batchSaving || reviewing}
                           title={
                             article.status === 'published' ? '下线并转为草稿' : '发布'
                           }

@@ -11,7 +11,7 @@ import { generateTempArticleId, isTempArticleId } from '../../utils/image'
 import MarkdownEditor from '../../components/article/MarkdownEditor'
 import { EditorSkeleton } from '../../components/ui/Skeleton'
 import { useArticleRecovery } from './useArticleRecovery'
-import { publicationChecks } from './publicationChecks'
+import { publicationChecks, publicationExcerpt, publicationFieldErrors } from './publicationChecks'
 import ArticleVersions from './ArticleVersions'
 import './ArticleEdit.css'
 
@@ -196,28 +196,9 @@ function ArticleEditor({ id }) {
   }, [isEdit, id, navigate, showSavedArticle])
 
   const validateForm = (workingCopy) => {
-    const newErrors = {}
-
-    if (!workingCopy && (!formData.title.trim() || formData.title.trim() === '未命名笔记')) {
-      newErrors.title = '请输入文章标题'
-    } else if (!workingCopy && formData.title.trim().length < 2) {
-      newErrors.title = '标题至少需要 2 个字符'
-    } else if (formData.title.trim().length > 200) {
+    const newErrors = workingCopy ? {} : publicationFieldErrors(formData)
+    if (workingCopy && [...formData.title.trim()].length > 200) {
       newErrors.title = '标题不能超过 200 个字符'
-    }
-
-    if (!workingCopy && !formData.content.trim()) {
-      newErrors.content = '请输入文章内容'
-    } else if (!workingCopy && formData.content.trim().length < 10) {
-      newErrors.content = '内容至少需要 10 个字符'
-    }
-
-    if (!workingCopy && !formData.category.trim()) {
-      newErrors.category = '请输入文章分类'
-    }
-
-    if (!workingCopy && !formData.tags.split(',').some(tag => tag.trim())) {
-      newErrors.tags = '请输入文章标签'
     }
 
     // Validate publishedAt format if provided
@@ -358,7 +339,7 @@ function ArticleEditor({ id }) {
       const articleData = {
         title,
         content: formData.content,
-        excerpt: formData.excerpt.trim() || (status === 'draft' ? '' : formData.content.substring(0, 100)),
+        excerpt: formData.excerpt.trim() || (status === 'draft' ? '' : publicationExcerpt(formData.content)),
         category: formData.category.trim(),
         tags: formData.tags
           .split(',')
@@ -398,12 +379,9 @@ function ArticleEditor({ id }) {
         showSavedArticle(response.data)
       } else {
         // 新文章：传递临时 ID 用于图片迁移
-        const createData = { ...articleData, slug: generateSlug(title) || tempArticleId, temp_article_id: tempArticleId }
+        const createData = { ...articleData, slug: generateSlug(formData.title) || tempArticleId, temp_article_id: tempArticleId }
         const response = await articleRepository.createArticle(createData)
-        if (response.error) {
-          adminToast.saveError(`保存失败: ${response.error.message}`)
-          return
-        }
+        if (response.error) throw response.error
 
         recovery.saved()
         adminToast.saveSuccess(

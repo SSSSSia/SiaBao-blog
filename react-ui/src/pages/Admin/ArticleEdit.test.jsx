@@ -15,7 +15,7 @@ const saved = {
   revision_id: 'first', base_updated_at: original.updated_at,
 }
 
-function edit({ revision = null, article = original, conflict = false } = {}) {
+function edit({ revision = null, article = original, conflict = false, create = false } = {}) {
   const writes = []
   vi.stubGlobal('fetch', async (url, options) => {
     const { method, body } = options
@@ -32,9 +32,10 @@ function edit({ revision = null, article = original, conflict = false } = {}) {
     return json({ ...article, ...payload, updated_at: '2026-04-05T00:00:00' })
   })
   render(
-    <MemoryRouter initialEntries={['/admin/articles/example/edit']}>
+    <MemoryRouter initialEntries={[create ? '/admin/articles/new' : '/admin/articles/example/edit']}>
       <UnsavedChangesProvider>
         <Routes>
+          <Route path="/admin/articles/new" element={<ArticleEdit />} />
           <Route path="/admin/articles/:id/edit" element={<ArticleEdit />} />
           <Route path="/admin/articles" element={<h1>管理列表</h1>} />
         </Routes>
@@ -262,4 +263,14 @@ it('图片上传到插入完成前阻止保存、快捷键和发布，提交的�
   await waitFor(() => expect(area.value).toContain('/public/uploads/example/ok.png'))
   fireEvent.click(button('保存修订稿'))
   await waitFor(() => expect(writes[0].payload.content).toContain('/public/uploads/example/ok.png'))
+})
+
+it('空标题速记使用当前新建会话的唯一标识，保存失败时保留正文和错误说明', async () => {
+  const writes = edit({ create: true, conflict: true })
+  fireEvent.change(document.getElementById('content'), { target: { value: '临时记一笔' } })
+  fireEvent.click(button('保存草稿'))
+  await waitFor(() => expect(writes).toHaveLength(1))
+  expect(writes[0].payload.slug).toEqual(writes[0].payload.temp_article_id)
+  expect(await screen.findByRole('alert')).toHaveTextContent('修订稿已变化')
+  expect(screen.getByDisplayValue('临时记一笔')).toBeInTheDocument()
 })

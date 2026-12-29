@@ -27,11 +27,28 @@ async function checkImage(src) {
   }
 }
 
-export async function publicationChecks(form, id) {
+export function publicationFieldErrors(form) {
+  const errors = {}
+  const title = form.title.trim()
+  const content = form.content.trim()
+  const tags = Array.isArray(form.tags) ? form.tags : form.tags.split(',')
+  if (!title || title === '未命名笔记') errors.title = '请输入文章标题'
+  else if ([...title].length < 2) errors.title = '标题至少需要 2 个字符'
+  else if ([...title].length > 200) errors.title = '标题不能超过 200 个字符'
+  if (!content) errors.content = '请输入文章内容'
+  else if ([...content.slice(0, 20)].length < 10) errors.content = '内容至少需要 10 个字符'
+  if (!form.category.trim()) errors.category = '请输入文章分类'
+  if (!tags.some(tag => tag.trim())) errors.tags = '请输入文章标签'
+  return errors
+}
+
+const getCatalog = () => fetchPublicCatalog(true).catch(() => null)
+
+export async function publicationChecks(form, id, catalogRequest = getCatalog()) {
   const warnings = new Set()
-  if (!form.excerpt.trim()) warnings.add('尚未填写摘要，将使用正文开头的 100 个字符')
+  if (!form.excerpt?.trim()) warnings.add('尚未填写摘要，将使用正文开头的 100 个字符')
   const [catalog, rendered] = await Promise.all([
-    fetchPublicCatalog(true).catch(() => null), renderMarkdown(form.content),
+    catalogRequest, renderMarkdown(form.content),
   ])
   const targets = new Set()
   if (!catalog) warnings.add('文章目录暂时不可用，无法核对同名文章和站内链接')
@@ -75,4 +92,36 @@ export async function publicationChecks(form, id) {
     checks.filter(Boolean).forEach(message => warnings.add(message))
   }
   return [...warnings]
+}
+
+// 同一批草稿先全部校验，复用一份公开目录。调用方确认后再提交核对过的版本。
+export async function reviewDrafts(ids, getDetail) {
+  const rows = []
+  for (let i = 0; i < ids.length; i += 4) {
+    const details = await Promise.all(ids.slice(i, i + 4).map(id => getDetail(id)))
+    for (const draft of details) {
+      if (draft.status === 'published') continue
+      const errors = Object.values(publicationFieldErrors(draft))
+      if (errors.length) return { invalid: { draft, errors } }
+      if (!draft.updated_at) throw new Error('无法核对草稿版本，请刷新后再试')
+      rows.push(draft)
+    }
+  }
+  const warnings = []
+  const names = new Set()
+  if (rows.length) {
+    const catalog = getCatalog()
+    for (const row of rows) {
+      const title = normalize(row.title)
+      if (names.has(title)) warnings.push('选中的草稿中有同名文章 · ' + row.title)
+      names.add(title)
+      const checks = await publicationChecks(row, row.id, catalog)
+      for (const message of checks) warnings.push('《' + row.title + '》' + message)
+    }
+  }
+  return { rows, warnings }
+}
+
+export function publicationExcerpt(content) {
+  return [...content.slice(0, 200)].slice(0, 100).join('')
 }

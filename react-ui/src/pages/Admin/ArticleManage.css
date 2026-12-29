@@ -635,3 +635,15 @@
     margin-left: 0;
   }
 }
+
+.navigation-block-content .publish-checks {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding-inline: var(--space-3);
+  border-inline-start: 2px solid var(--text-tertiary);
+  max-height: 38dvh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+}

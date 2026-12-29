@@ -1,6 +1,7 @@
 """图片引用和私有回收站。所有修改从文章仓库锁内调用。"""
 import filecmp
 import json
+import logging
 import re
 import shutil
 from collections import defaultdict
@@ -158,6 +159,60 @@ def _copy_verified(source: Path, target: Path) -> None:
     except OSError:
         target.unlink(missing_ok=True)
         raise
+
+
+def remap_temporary_images(
+    content: str, excerpt: str | None, session: str, article_id: str,
+) -> tuple[str, str | None, set[str]]:
+    """重试时即使临时文件已清理，也能按请求中的路径还原首次提交的正文。"""
+    names = set()
+
+    def replace(match: re.Match) -> str:
+        folder, name = match[1].split("/", 1)
+        if folder != session:
+            return match[0]
+        names.add(unquote(name))
+        return f"public/uploads/{article_id}/{name}"
+
+    return MEDIA_PATH.sub(replace, content), MEDIA_PATH.sub(replace, excerpt) if excerpt else excerpt, names
+
+
+def prepare_temporary_images(root: Path, session: str, article_id: str, names: set[str]) -> list[Path]:
+    """先核验全部引用，再复制。索引落盘前保留原图，上次中断留下的副本可以复用。"""
+    sources = []
+    for name in sorted(names):
+        source = image_path(root, f"{session}/{name}")
+        target = image_path(root, f"{article_id}/{name}")
+        if not source.is_file() or not source.stat().st_size:
+            raise repo.ArticleConflictError("临时图片已丢失或为空，请重新上传后再保存")
+        if target.exists() and not (target.is_file() and filecmp.cmp(source, target, shallow=False)):
+            raise repo.ArticleConflictError("图片与上次保存不一致，请核对后再保存")
+        sources.append(source)
+
+    if sources:
+        folder = folder_path(root, article_id)
+        folder.mkdir(exist_ok=True)
+        for source in sources:
+            target = folder / source.name
+            if not target.exists():
+                _copy_verified(source, target)
+    return sources
+
+
+def release_temporary_images(sources: list[Path]) -> None:
+    """仅在保存成功后释放不再被其他文章、修订或配置使用的临时图。"""
+    if not sources:
+        return
+    try:
+        refs = references()
+        folder = sources[0].parent
+        for source in sources:
+            if not refs.get(f"{folder.name}/{source.name}"):
+                source.unlink(missing_ok=True)
+        if not any(folder.iterdir()):
+            folder.rmdir()
+    except (OSError, APIException):
+        logging.getLogger(__name__).warning("文章已保存，临时图清理暂缓")
 
 
 def recycle(root: Path, key: str, refs: dict | None = None) -> dict:
