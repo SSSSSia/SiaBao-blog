@@ -7,14 +7,16 @@ const limits = { category: 8, tag: 10 }
 
 function FilterGroup({ kind, items, selected, onChange, searching }) {
   const [expanded, setExpanded] = useState(false)
-  const [collapsed, setCollapsed] = useState(false)
+  // 独立分类和标签页在手机上把导航放在正文前，初始收起以便直接看到文章。
+  const [collapsed, setCollapsed] = useState(() =>
+    !onChange && !!window.matchMedia?.('(max-width: 1024px)').matches)
   const id = useId()
   const category = kind === 'category'
   const title = category ? '分类' : '标签'
   const Icon = category ? FolderOpen : Tag
   const limit = limits[kind]
   const open = searching || !collapsed
-  const canExpand = onChange && !searching && items.length > limit
+  const canExpand = !searching && items.length > limit
   const visible = canExpand && !expanded ? items.slice(0, limit) : [...items]
 
   // 保证深链接、已失效和低频的选项都能被取消，查找时只展示匹配项。
@@ -91,6 +93,11 @@ export default function Sidebar({ categories = [], tags = [], selection = {}, on
   const matches = item => item.name.toLowerCase().includes(needle)
   const groups = tagOnly ? [] : categories.filter(matches)
   const labels = tags.filter(matches)
+  // 独立页的导航数据按文章录入顺序聚合，在截取常用项前按篇数排列。
+  if (!onChange) {
+    groups.sort((a, b) => b.count - a.count)
+    labels.sort((a, b) => b.count - a.count)
+  }
 
   function choose(changes) {
     setQuery('')

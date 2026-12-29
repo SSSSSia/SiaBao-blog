@@ -145,3 +145,8 @@
   .sidebar-list, .sidebar-tags { margin-top: .4rem; gap: .45rem; }
   .sidebar .sidebar-choice { padding-inline: .65rem; }
 }
+
+@media (max-width: 1024px) {
+  .main-sidebar .sidebar { gap: .25rem; padding: .5rem 1rem; }
+  .main-sidebar .sidebar-section + .sidebar-section { padding-top: .25rem; }
+}

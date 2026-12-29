@@ -62,3 +62,22 @@ it('折起分组后通过查找选择选项，该组重新展开以便确认', (
   expect(field).toHaveValue('')
   expect(screen.getByLabelText('筛选标签 Tag0')).toBeVisible()
 })
+
+it('手机分类、标签直达页默认收起导航，展开后能访问低频链接', () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  try {
+    render(<MemoryRouter><Sidebar
+      categories={categories.map((item, i) => ({ ...item, slug: 'group-' + i }))}
+      tags={tags.map((item, i) => ({ ...item, slug: 'tag-' + i })).reverse()}
+    /></MemoryRouter>)
+    expect(screen.queryAllByRole('link')).toHaveLength(0)
+    fireEvent.click(screen.getByText('标签', { selector: 'button' }))
+    const visible = screen.getAllByRole('link')
+    expect(visible).toHaveLength(10)
+    expect(visible[0]).toHaveAttribute('href', '/tag/tag-0')
+    fireEvent.click(screen.getByLabelText('展开全部标签'))
+    expect(screen.getByRole('link', { name: /Tag25/ })).toHaveAttribute('href', '/tag/tag-25')
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
