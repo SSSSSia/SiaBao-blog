@@ -1,85 +1,144 @@
-/**
- * Markdown 编辑器组件
- *
- * 功能：
- * - Markdown 实时编辑和预览
- * - 支持图片上传（拖拽、点击、粘贴）
- * - 工具栏快捷操作
- * - 自动保存草稿
- */
-
-import { useState, useEffect, useRef } from 'react'
-import { X } from 'lucide-react'
-import { uploadImage } from '../../api/upload'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Bold, Code, CodeXml, Columns2, Eye, Heading2, ImagePlus, Italic, Link2,
+  List, ListOrdered, ListTree, Maximize2, Minimize2, Minus, Quote, Save, X,
+} from 'lucide-react'
 import { toast } from 'react-toastify'
-import { renderMarkdown } from '../../utils/markdown'
+import { uploadImage } from '../../api/upload'
+import { usePublicCatalog } from '../../queries/publicArticles'
+import { estimateReadingTime, renderMarkdown } from '../../utils/markdown'
 import { useDebounce } from '../../hooks/useDebounce'
+import { goToOffset, linkQuery, outlineOf, syncPosition } from './editorTools'
 import './MarkdownEditor.css'
 
-// Markdown 编辑器组件
-function MarkdownEditor({
-  value = '',
-  onChange,
-  placeholder = '输入文章内容（支持 Markdown）...',
-  disabled = false,
-  articleId = null, // 文章 ID，用于图片分目录存储
-  minHeight = '400px',
-  error = false, // 错误状态
+const formatting = [
+  ['粗体', Bold, '**', '**', '粗体文本'],
+  ['斜体', Italic, '*', '*', '斜体文本'],
+  ['二级标题', Heading2, '## ', '', '标题'],
+  ['引用', Quote, '> ', '', '引用内容'],
+  ['行内代码', Code, '`', '`', '代码'],
+  ['代码块', CodeXml, '\n```\n', '\n```\n', '代码'],
+  ['链接', Link2, '[', '](https://)', '链接文本'],
+  ['无序列表', List, '\n- ', '', '列表项'],
+  ['有序列表', ListOrdered, '\n1. ', '', '列表项'],
+  ['分割线', Minus, '\n---\n', '', ''],
+]
+
+export default function MarkdownEditor({
+  value = '', onChange, placeholder = '输入文章内容（支持 Markdown）...', disabled = false,
+  articleId = null, minHeight = '400px', error = false, onSave, saveStatus,
 }) {
   const [content, setContent] = useState(value)
   const [isUploading, setIsUploading] = useState(false)
   const [showPreview, setShowPreview] = useState(false)
-  const [isMobileFullscreen, setIsMobileFullscreen] = useState(false)
+  const [full, setFull] = useState(false)
+  const [outline, setOutline] = useState(false)
+  const [synced, setSynced] = useState(true)
+  const [mobile, setMobile] = useState(() => window.innerWidth <= 768)
+  const [suggestion, setSuggestion] = useState(null)
+  const [selected, setSelected] = useState(0)
+  const [preview, setPreview] = useState(null)
+  const previewClose = useRef(null)
   const textareaRef = useRef(null)
+  const previewRef = useRef(null)
   const dropZoneRef = useRef(null)
   const fileInputRef = useRef(null)
+  const debouncedContent = useDebounce(content, 350)
+  const catalog = usePublicCatalog(!!suggestion)
+  const matches = suggestion ? (catalog.data?.articles || []).filter(row =>
+    row.id !== articleId && (row.title + ' ' + row.slug).toLowerCase().includes(suggestion.query)
+  ).slice(0, 8) : []
+  const headings = useMemo(() => outline ? outlineOf(content).headings : [], [outline, content])
+  const count = useMemo(() => content.replace(/\s/g, '').length, [content])
+  const minutes = useMemo(() => estimateReadingTime(content), [content])
+  const mobilePreview = mobile && showPreview
 
-  // 使用防抖优化预览渲染（500ms 延迟）
-  const debouncedContent = useDebounce(content, 500)
-
-  // 同步外部 value 变化
+  useEffect(() => { setContent(value) }, [value])
   useEffect(() => {
-    setContent(value)
-  }, [value])
+    const resize = () => setMobile(window.innerWidth <= 768)
+    window.addEventListener('resize', resize)
+    return () => window.removeEventListener('resize', resize)
+  }, [])
+  useEffect(() => {
+    if (!full && !mobilePreview) return
+    if (mobilePreview) previewClose.current?.focus({ preventScroll: true })
+    const overflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = overflow }
+  }, [full, mobilePreview])
+  useEffect(() => {
+    if (!showPreview || !debouncedContent) return
+    let cancelled = false
+    renderMarkdown(debouncedContent).then(html => {
+      if (!cancelled) setPreview({ source: debouncedContent, html })
+    })
+    return () => { cancelled = true }
+  }, [debouncedContent, showPreview])
+  useEffect(() => {
+    if (synced && showPreview && !mobile) syncPosition(textareaRef.current, previewRef.current)
+  }, [preview, synced, showPreview, mobile])
+  useEffect(() => {
+    if (suggestion) document.getElementById('writing-match-' + selected)?.scrollIntoView?.({ block: 'nearest' })
+  }, [selected, suggestion, catalog.data])
 
-  // 处理内容变化
-  const handleChange = (e) => {
-    const newContent = e.target.value
-    setContent(newContent)
-    if (onChange) {
-      onChange(newContent)
-    }
+  const update = (text, query = null) => {
+    setContent(text)
+    onChange?.(text)
+    setSuggestion(query)
+    setSelected(0)
   }
-
-  // 插入 Markdown 语法到光标位置
-  const insertMarkdown = (before, after = '', placeholder = '') => {
-    const textarea = textareaRef.current
-    if (!textarea) return
-
-    const start = textarea.selectionStart
-    const end = textarea.selectionEnd
-    const selectedText = content.substring(start, end) || placeholder
-
-    const newContent =
-      content.substring(0, start) +
-      before +
-      selectedText +
-      after +
-      content.substring(end)
-
-    setContent(newContent)
-    if (onChange) {
-      onChange(newContent)
+  const replace = (start, end, text, selectStart = text.length, selectEnd = selectStart) => {
+    const area = textareaRef.current
+    if (!area || area.disabled) return
+    update(area.value.slice(0, start) + text + area.value.slice(end))
+    requestAnimationFrame(() => {
+      area.focus({ preventScroll: true })
+      area.setSelectionRange(start + selectStart, start + selectEnd)
+    })
+  }
+  const format = ([, , before, after, fallback]) => {
+    const area = textareaRef.current
+    const { selectionStart: start, selectionEnd: end } = area
+    const target = area.value.slice(start, end) || fallback
+    replace(start, end, before + target + after, before.length, before.length + target.length)
+  }
+  const link = row => {
+    const { start, end } = suggestion
+    const tail = content.slice(end, end + 2) === ']]' ? 2 : 0
+    const title = row.title.replace(/[\\[\]]/g, '\\$&')
+    const href = row.public_path || '/articles/' + encodeURIComponent(row.id)
+    replace(start, end + tail, '[' + title + '](' + href + ')')
+  }
+  const closePreview = () => {
+    setShowPreview(false)
+    textareaRef.current?.focus({ preventScroll: true })
+  }
+  const keyDown = event => {
+    if (event.nativeEvent.isComposing) return
+    const key = event.key
+    if (key === 'Escape') {
+      if (suggestion) setSuggestion(null)
+      else if (mobilePreview) closePreview()
+      else if (outline && mobile) setOutline(false)
+      else if (full) setFull(false)
+      else setOutline(false)
+      return
     }
-
-    // 恢复焦点并选中插入的文本
-    setTimeout(() => {
-      textarea.focus()
-      textarea.setSelectionRange(
-        start + before.length,
-        start + before.length + selectedText.length,
-      )
-    }, 0)
+    if (event.target !== textareaRef.current || disabled) return
+    if (suggestion && matches.length && ['ArrowUp', 'ArrowDown', 'Enter'].includes(key)) {
+      event.preventDefault()
+      if (key === 'Enter') link(matches[selected] || matches[0])
+      else setSelected((selected + (key === 'ArrowUp' ? -1 : 1) + matches.length) % matches.length)
+      return
+    }
+    if (!event.ctrlKey && !event.metaKey) return
+    if (['b', 'i'].includes(key.toLowerCase())) {
+      event.preventDefault()
+      format(formatting[key.toLowerCase() === 'b' ? 0 : 1])
+    } else if (key.toLowerCase() === 's' && onSave) {
+      event.preventDefault()
+      if (!isUploading) onSave()
+    }
   }
 
   // 处理图片上传
@@ -125,379 +184,139 @@ function MarkdownEditor({
     }
   }
 
-  // 处理文件选择
-  const handleFileSelect = (e) => {
-    const file = e.target.files?.[0]
-    if (!file) return
 
-    handleImageUpload(file).then((url) => {
-      if (url) {
-        // 插入图片 Markdown 语法
-        const imageMarkdown = `\n
-![${file.name}](${url})
-\n`
-        const textarea = textareaRef.current
-        const start = textarea.selectionStart
-        const newContent =
-          content.substring(0, start) + imageMarkdown + content.substring(start)
-
-        setContent(newContent)
-        if (onChange) {
-          onChange(newContent)
-        }
-
-        // 光标移动到图片语法后面
-        setTimeout(() => {
-          textarea.focus()
-          const newPos = start + imageMarkdown.length
-          textarea.setSelectionRange(newPos, newPos)
-        }, 0)
-      }
-    })
-
-    // 清空文件输入
-    if (fileInputRef.current) {
-      fileInputRef.current.value = ''
-    }
+  const insertImage = (url, label) => {
+    const area = textareaRef.current
+    if (!area || !url) return
+    const text = '\n\n![' + label.replace(/[[\]]/g, '') + '](' + url + ')\n'
+    replace(area.selectionStart, area.selectionStart, text)
   }
-
-  // 处理拖拽上传
-  const handleDrop = (e) => {
-    e.preventDefault()
-    e.stopPropagation()
-
-    const files = e.dataTransfer?.files
-    if (!files || files.length === 0) return
-
-    const file = files[0]
-    if (!file.type.startsWith('image/')) {
-      toast.error('请拖拽图片文件', { autoClose: 1500 })
-      return
-    }
-
-    handleImageUpload(file).then((url) => {
-      if (url) {
-        // 在光标位置插入图片
-        const textarea = textareaRef.current
-        const start = textarea.selectionStart
-        const imageMarkdown = `\n
-![${file.name}](${url})
-\n`
-        const newContent =
-          content.substring(0, start) + imageMarkdown + content.substring(start)
-
-        setContent(newContent)
-        if (onChange) {
-          onChange(newContent)
-        }
-
-        setTimeout(() => {
-          textarea.focus()
-          const newPos = start + imageMarkdown.length
-          textarea.setSelectionRange(newPos, newPos)
-        }, 0)
-      }
-    })
+  const upload = async file => {
+    if (!file || disabled || isUploading) return
+    const url = await handleImageUpload(file)
+    if (url) insertImage(url, file.name || '图片')
   }
-
-  // 处理粘贴事件（支持直接粘贴图片）
-  const handlePaste = (e) => {
-    const items = e.clipboardData?.items
-    if (!items) return
-
-    for (let i = 0; i < items.length; i++) {
-      const item = items[i]
-
-      if (item.type.indexOf('image') !== -1) {
-        e.preventDefault()
-
-        const file = item.getAsFile()
-        if (file) {
-          handleImageUpload(file).then((url) => {
-            if (url) {
-              const textarea = textareaRef.current
-              const start = textarea.selectionStart
-              const imageMarkdown = `
-
-![Image](${url})
-`
-              const newContent =
-                content.substring(0, start) +
-                imageMarkdown +
-                content.substring(start)
-
-              setContent(newContent)
-              if (onChange) {
-                onChange(newContent)
-              }
-
-              setTimeout(() => {
-                textarea.focus()
-                const newPos = start + imageMarkdown.length
-                textarea.setSelectionRange(newPos, newPos)
-              }, 0)
-            }
-          })
-        }
-        break
-      }
-    }
+  const paste = event => {
+    const file = Array.from(event.clipboardData?.files || []).find(item => item.type.startsWith('image/'))
+    if (file) { event.preventDefault(); void upload(file) }
   }
-
-  // 拖拽事件处理
-  const handleDragOver = (e) => {
-    e.preventDefault()
-    e.stopPropagation()
-  }
-
-  const handleDragEnter = (e) => {
-    e.preventDefault()
-    e.stopPropagation()
-    if (dropZoneRef.current) {
-      dropZoneRef.current.classList.add('drag-over')
-    }
-  }
-
-  const handleDragLeave = (e) => {
-    e.preventDefault()
-    e.stopPropagation()
-    if (dropZoneRef.current) {
-      dropZoneRef.current.classList.remove('drag-over')
-    }
-  }
-
-  // 工具栏按钮配置
-  const toolbarButtons = [
-    {
-      label: '粗体',
-      icon: '**B**',
-      action: () => insertMarkdown('**', '**', '粗体文本'),
-      title: '粗体 (Ctrl+B)',
-    },
-    {
-      label: '斜体',
-      icon: '*I*',
-      action: () => insertMarkdown('*', '*', '斜体文本'),
-      title: '斜体 (Ctrl+I)',
-    },
-    {
-      label: '标题',
-      icon: 'H',
-      action: () => insertMarkdown('## ', '', '标题'),
-      title: '二级标题',
-    },
-    {
-      label: '引用',
-      icon: '"',
-      action: () => insertMarkdown('> ', '', '引用内容'),
-      title: '引用',
-    },
-    {
-      label: '代码',
-      icon: '{ }',
-      action: () => insertMarkdown('`', '`', '代码'),
-      title: '行内代码',
-    },
-    {
-      label: '代码块',
-      icon: '</>',
-      action: () => insertMarkdown('\n```\n', '\n```\n', '代码'),
-      title: '代码块',
-    },
-    {
-      label: '链接',
-      icon: '🔗',
-      action: () => insertMarkdown('[', '](https://)', '链接文本'),
-      title: '链接',
-    },
-    {
-      label: '列表',
-      icon: '•',
-      action: () => insertMarkdown('\n- ', '', '列表项'),
-      title: '无序列表',
-    },
-    {
-      label: '数字列表',
-      icon: '1.',
-      action: () => insertMarkdown('\n1. ', '', '列表项'),
-      title: '有序列表',
-    },
-    {
-      label: '分割线',
-      icon: '—',
-      action: () => insertMarkdown('\n---\n', ''),
-      title: '分割线',
-    },
-  ]
-
-  // 关闭的预览不下载公式或语法模块，迟到的异步渲染也不能覆盖新输入。
-  const [preview, setPreview] = useState(null)
-  const previewOpen = showPreview || isMobileFullscreen
-  useEffect(() => {
-    if (!previewOpen || !debouncedContent) return
-    let cancelled = false
-    renderMarkdown(debouncedContent).then(html => {
-      if (!cancelled) setPreview({ source: debouncedContent, html })
-    })
-    return () => { cancelled = true }
-  }, [debouncedContent, previewOpen])
-
-  // 渲染预览内容（使用专业的 Markdown 渲染器）
   const renderPreview = () => {
-    if (!content) {
-      return <div className='preview-empty'>暂无内容</div>
-    }
-
-    if (preview?.source !== debouncedContent) {
-      return <div className='preview-empty'>正在渲染预览…</div>
-    }
-    return (
-      <div
-        className='preview-content prose'
-        dangerouslySetInnerHTML={preview.html}
-      />
-    )
+    if (!content) return <div className="preview-empty">暂无内容</div>
+    if (!preview) return <div className="preview-empty">正在渲染预览…</div>
+    return <div className="preview-content prose" dangerouslySetInnerHTML={preview.html} />
   }
-
-  // 处理预览按钮点击
-  const handlePreviewToggle = () => {
-    const isMobile = window.innerWidth <= 768
-    if (isMobile) {
-      setIsMobileFullscreen(true)
-    } else {
-      setShowPreview(!showPreview)
-    }
+  const editorLabel = full ? '退出全屏' : '全屏写作'
+  const previewLabel = showPreview ? '隐藏预览' : '显示预览'
+  const toggleFull = () => {
+    setFull(!full)
+    textareaRef.current?.focus({ preventScroll: true })
   }
-
-  // 关闭移动端全屏预览
-  const handleCloseMobilePreview = () => {
-    setIsMobileFullscreen(false)
-  }
-
   return (
     <div
-      className={`markdown-editor ${isUploading ? 'uploading' : ''} ${error ? 'editor-error' : ''}`}
-      ref={dropZoneRef}
-      onDrop={handleDrop}
-      onDragOver={handleDragOver}
-      onDragEnter={handleDragEnter}
-      onDragLeave={handleDragLeave}
+      className={`markdown-editor${isUploading ? ' uploading' : ''}${error ? ' editor-error' : ''}${full ? ' writing-full' : ''}`}
+      ref={dropZoneRef} onKeyDown={keyDown}
+      style={{ '--editor-height': minHeight }}
+      onDrop={event => {
+        event.preventDefault()
+        event.currentTarget.classList.remove('drag-over')
+        void upload(event.dataTransfer.files?.[0])
+      }}
+      onDragOver={event => event.preventDefault()}
+      onDragEnter={event => {
+        if (event.dataTransfer.types.includes('Files')) event.currentTarget.classList.add('drag-over')
+      }}
+      onDragLeave={event => {
+        if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.classList.remove('drag-over')
+      }}
     >
-      {/* 工具栏 */}
-      <div className='editor-toolbar'>
-        <div className='toolbar-group'>
-          {toolbarButtons.map((btn, index) => (
-            <button
-              key={index}
-              type='button'
-              className='toolbar-btn'
-              onClick={btn.action}
-              title={btn.title}
-              disabled={disabled}
-            >
-              {btn.icon}
-            </button>
-          ))}
-        </div>
-
-        <div className='toolbar-group'>
-          {/* 图片上传按钮 */}
-          <button
-            type='button'
-            className='toolbar-btn toolbar-btn-upload'
-            onClick={() => fileInputRef.current?.click()}
-            disabled={disabled || isUploading}
-            title='上传图片'
-          >
-            {isUploading ? '⏳' : '📷'}
+      <div className="writing-modes">
+        <button type="button" aria-pressed={outline} onClick={() => setOutline(!outline)}><ListTree size={16} />大纲</button>
+        <button type="button" aria-pressed={showPreview} aria-label={previewLabel} title={previewLabel}
+          onClick={() => { setShowPreview(!showPreview); setSuggestion(null) }}>
+          {mobile ? <Eye size={16} /> : <Columns2 size={16} />}预览
+        </button>
+        {!mobile && showPreview && <button type="button" aria-pressed={synced} onClick={() => setSynced(!synced)}>同步滚动</button>}
+        {full && onSave && <button type="button" disabled={disabled || isUploading} onClick={onSave}>
+          <Save size={16} />保存
+        </button>}
+        <button type="button" onClick={toggleFull} aria-label={editorLabel} title={editorLabel}>
+          {full ? <Minimize2 size={16} /> : <Maximize2 size={16} />}{mobile ? (full ? '退出' : '全屏') : editorLabel}
+        </button>
+      </div>
+      <div className="editor-toolbar">
+        <div className="toolbar-group">
+          {formatting.map(item => {
+            const [label, Icon] = item
+            return <button key={label} type="button" className="toolbar-btn" onClick={() => format(item)}
+              aria-label={label} title={label} disabled={disabled}><Icon size={16} /></button>
+          })}
+          <button type="button" className="toolbar-btn" onClick={() => fileInputRef.current?.click()}
+            disabled={disabled || isUploading} aria-label="上传图片" title="上传图片">
+            <ImagePlus size={17} />
           </button>
-
-          {/* 预览切换按钮 */}
-          <button
-            type='button'
-            className={`toolbar-btn ${showPreview ? 'active' : ''}`}
-            onClick={handlePreviewToggle}
+        </div>
+      </div>
+      <input type="file" ref={fileInputRef} accept="image/*" hidden onChange={e => {
+        void upload(e.target.files?.[0])
+        e.target.value = ''
+      }} />
+      <div className="editor-container">
+        {outline && <nav className="writing-outline" aria-label="正文大纲">
+          <h4>正文大纲</h4>
+          {!headings.length && <p>用 # 书写章节标题</p>}
+          {headings.map(h => <button type="button" key={h.offset}
+            style={{ paddingLeft: 10 + 10 * (h.level - 1) }} onClick={() => {
+              if (mobile) setOutline(false)
+              goToOffset(textareaRef.current, h.offset)
+            }}>{h.text}</button>)}
+        </nav>}
+        <div className="editor-pane">
+          <textarea
+            id="content" ref={textareaRef} value={content}
+            onChange={event => {
+              const { value: input, selectionStart } = event.target
+              update(input, linkQuery(input, selectionStart))
+            }}
+            onClick={() => setSuggestion(null)}
+            onKeyUp={event => {
+              if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) setSuggestion(null)
+            }}
+            onScroll={event => {
+              if (synced && !mobile) syncPosition(event.currentTarget, previewRef.current)
+            }}
+            onPaste={paste}
+            placeholder={placeholder}
             disabled={disabled}
-            title={showPreview ? '隐藏预览' : '显示预览'}
-          >
-            👁️
-          </button>
+            className="editor-textarea"
+            aria-autocomplete="list"
+            aria-controls={suggestion ? 'writing-matches' : undefined}
+            aria-activedescendant={matches[selected] ? 'writing-match-' + selected : undefined}
+          />
+          {suggestion && <div id="writing-matches" role="listbox" aria-label="插入站内文章" className="writing-matches">
+            {catalog.isFetching && <p>正在读取文章…</p>}
+            {!matches.length && !catalog.isFetching && <p>{catalog.isError ? '无法读取文章目录' : '没有匹配的文章'}</p>}
+            {matches.map((row, i) => (
+              <button type="button" role="option" key={row.id} id={'writing-match-' + i} aria-selected={i === selected}
+                onClick={() => link(row)}>{row.title}</button>
+            ))}
+          </div>}
         </div>
+        {showPreview && !mobile && <div className="preview-pane" ref={previewRef} onScroll={event => {
+          if (synced) syncPosition(event.currentTarget, textareaRef.current)
+        }}>{renderPreview()}</div>}
+        {isUploading && <div className="upload-overlay">正在上传图片…</div>}
       </div>
-
-      {/* 文件输入（隐藏） */}
-      <input
-        ref={fileInputRef}
-        type='file'
-        accept='image/*'
-        onChange={handleFileSelect}
-        style={{ display: 'none' }}
-      />
-
-      {/* 编辑器和预览区域 */}
-      <div className='editor-container' style={{ minHeight }}>
-        {!showPreview ? (
-          /* 编辑模式 */
-          <div className='editor-pane'>
-            <textarea
-              ref={textareaRef}
-              value={content}
-              onChange={handleChange}
-              onPaste={handlePaste}
-              placeholder={placeholder}
-              disabled={disabled}
-              className='editor-textarea'
-              style={{ minHeight }}
-            />
-          </div>
-        ) : (
-          /* 预览模式 */
-          <div className='preview-pane' style={{ minHeight }}>
-            {renderPreview()}
-          </div>
-        )}
-
-        {/* 拖拽上传提示 */}
-        {isUploading && (
-          <div className='upload-overlay'>
-            <div className='upload-spinner'>⏳</div>
-            <p>上传中...</p>
-          </div>
-        )}
+      <div className="editor-statusbar">
+        <span className="word-count">{count} 字 · 约 {minutes} 分钟阅读</span>
+        <span className="upload-hint">{full && saveStatus ? saveStatus : '输入 [[ 引用文章'}</span>
       </div>
-
-      {/* 状态栏 */}
-      <div className='editor-statusbar'>
-        <span className='word-count'>
-          {content.length} 字符 |{' '}
-          {content.trim().split(/\s+/).filter(Boolean).length} 词
-        </span>
-        <span className='upload-hint'>
-          💡 拖拽图片或 Ctrl+V 粘贴上传
-        </span>
-      </div>
-
-      {/* 移动端全屏预览模态框 */}
-      {isMobileFullscreen && (
-        <div className='fullscreen-preview-modal'>
-          <div className='fullscreen-preview-header'>
-            <span className='fullscreen-preview-title'>预览</span>
-            <button
-              type='button'
-              className='fullscreen-preview-close'
-              onClick={handleCloseMobilePreview}
-              aria-label='关闭预览'
-            >
-              <X size={20} />
-            </button>
-          </div>
-          <div className='fullscreen-preview-content'>
-            {renderPreview()}
-          </div>
+      {mobilePreview && <div className="fullscreen-preview-modal" role="dialog" aria-modal="true" aria-label="预览文章">
+        <div className="fullscreen-preview-header">
+          <span className="fullscreen-preview-title">预览</span>
+          <button type="button" ref={previewClose} className="fullscreen-preview-close" onClick={closePreview} aria-label="关闭预览"><X size={20} /></button>
         </div>
-      )}
+        <div className="fullscreen-preview-content">{renderPreview()}</div>
+      </div>}
     </div>
   )
 }
-
-export default MarkdownEditor

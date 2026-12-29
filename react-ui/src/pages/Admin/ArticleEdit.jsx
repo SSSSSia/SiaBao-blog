@@ -11,6 +11,7 @@ import { generateTempArticleId, isTempArticleId } from '../../utils/image'
 import MarkdownEditor from '../../components/article/MarkdownEditor'
 import { EditorSkeleton } from '../../components/ui/Skeleton'
 import { useArticleRecovery } from './useArticleRecovery'
+import { publicationChecks } from './publicationChecks'
 import ArticleVersions from './ArticleVersions'
 import './ArticleEdit.css'
 
@@ -100,6 +101,7 @@ function ArticleEditor({ id }) {
   const [loading, setLoading] = useState(isEdit)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
+  const [review, setReview] = useState(null)
   const hasUnsavedChanges = Object.keys(formData).some(key => formData[key] !== savedForm[key])
   const published = initialArticle?.status === 'published'
   const [errors, setErrors] = useState({})
@@ -239,7 +241,7 @@ function ArticleEditor({ id }) {
       const errorElement = document.getElementById(firstErrorField)
       if (errorElement) {
         errorElement.focus()
-        errorElement.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        errorElement.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
       }
       return { valid: false, errors: newErrors }
     }
@@ -288,7 +290,7 @@ function ArticleEditor({ id }) {
     }, { confirmText: '确认放弃', cancelText: '继续编辑' })
   }
 
-  const handleSave = async (status) => {
+  const handleSave = async (status, reviewed = false) => {
     const workingCopy = published && status === 'draft'
     const validationResult = validateForm(status === 'draft')
     if (!isEdit && status === 'draft' && !formData.title.trim() && !formData.content.trim()) {
@@ -336,6 +338,14 @@ function ArticleEditor({ id }) {
     setSaveError('')
 
     try {
+      if (status === 'published' && !reviewed) {
+        const warnings = await publicationChecks(formData, id)
+        if (warnings.length) {
+          setReview({ warnings, form: formData })
+          return
+        }
+      }
+      setReview(null)
       const title = formData.title.trim() || (workingCopy ? '' : '未命名笔记')
       const previous = revision || initialArticle
       // 表单只显示到分钟。未改日期时保留服务端的精度和时区。
@@ -631,6 +641,8 @@ function ArticleEditor({ id }) {
             disabled={saving}
             articleId={isEdit ? id : tempArticleId}
             minHeight='500px'
+            onSave={() => handleSave('draft')}
+            saveStatus={saveError || (hasUnsavedChanges ? recovery.notice || '本机保存中…' : '已同步')}
             error={!!errors.content}
           />
           {errors.content && (
@@ -638,6 +650,16 @@ function ArticleEditor({ id }) {
           )}
         </div>
 
+        {review?.form === formData && (
+          <section className="publish-review" aria-label="发布前检查" role="alert">
+            <h3>发布前请核对</h3>
+            <ul>{review.warnings.map(text => <li key={text}>{text}</li>)}</ul>
+            <div>
+              <button type="button" className="btn" onClick={() => setReview(null)}>继续编辑</button>
+              <button type="button" className="btn btn-primary" disabled={saving} onClick={() => handleSave('published', true)}>仍然发布</button>
+            </div>
+          </section>
+        )}
         {saveError && <p role='alert' className='error-message'>{saveError}</p>}
         <div className='form-actions'>
           <button

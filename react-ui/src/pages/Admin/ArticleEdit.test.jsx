@@ -20,6 +20,7 @@ function edit({ revision = null, article = original, conflict = false } = {}) {
   vi.stubGlobal('fetch', async (url, options) => {
     const { method, body } = options
     const json = data => Response.json({ code: '200', data })
+    if (url.startsWith('/api/articles?')) return json({ articles: [original, { ...original, id: 'next', title: '检索实践', public_path: '/posts/search' }], total: 2 })
     if (url.endsWith('/history')) return json([{ id: 'old', title: '历史标题', kind: 'draft', saved_at: original.updated_at }])
     if (url.endsWith('/history/old')) return json({ ...original, title: '历史标题', content: '历史正文' })
     if (method === 'GET') return json(url.endsWith('/revision') ? revision : article)
@@ -177,4 +178,44 @@ it('其他标签页写入时保留当前编辑内容，存储已满时报告未�
   } finally {
     spy.mockRestore()
   }
+})
+
+it('写作模式保留编辑区，按大纲跳转，忽略代码中的标题并插入站内链接', async () => {
+  edit()
+  const area = await screen.findByDisplayValue(original.content)
+  const body = '# 入门\n\n~~~markdown\n## 示例\n~~~\n\n## 原理\n\n'
+  fireEvent.change(area, { target: { value: body } })
+  fireEvent.click(button('全屏写作'))
+  expect(button('退出全屏')).toBeVisible()
+  fireEvent.click(button('大纲'))
+  expect(screen.queryByRole('button', { name: '示例' })).toBeNull()
+  fireEvent.click(button('原理'))
+  expect(area.selectionStart).toBe(body.indexOf('## 原理'))
+  fireEvent.click(button('显示预览'))
+  expect(area).toBeVisible()
+  expect(await screen.findByRole('heading', { name: '原理' })).toBeInTheDocument()
+  fireEvent.change(area, { target: { value: body + '[[检索' } })
+  fireEvent.click(await screen.findByRole('option', { name: '检索实践' }))
+  expect(area).toHaveValue(body + '[检索实践](/posts/search)')
+  expect(screen.getByText(/分钟阅读/)).toBeInTheDocument()
+  fireEvent.keyDown(area, { key: 'Escape' })
+  expect(button('全屏写作')).toBeInTheDocument()
+})
+
+it('发布前集中检查同名标题、摘要、失效图片和文章链接，忽略代码示例', async () => {
+  const writes = edit()
+  fireEvent.change(await screen.findByDisplayValue(original.title), { target: { value: '检索实践' } })
+  fireEvent.change(screen.getByDisplayValue(original.excerpt), { target: { value: '' } })
+  fireEvent.change(screen.getByDisplayValue(original.content), { target: { value:
+    '[不存在](/articles/lost)\n\n![缺图](/public/uploads/lost.png)\n\n~~~\n[举例](/posts/code)\n~~~' } })
+  fireEvent.click(button('发布更新'))
+  await screen.findByText(/已有同名文章/)
+  expect(screen.getByText(/尚未填写摘要/)).toBeVisible()
+  expect(screen.getByText(/文章链接.*lost/)).toBeVisible()
+  expect(screen.getByText(/图片.*lost.png/)).toBeVisible()
+  expect(screen.queryByText(/文章链接.*code/)).toBeNull()
+  expect(writes.filter(w => w.method === 'PUT')).toHaveLength(0)
+  fireEvent.click(button('仍然发布'))
+  await screen.findByText('管理列表')
+  expect(writes.filter(w => w.method === 'PUT')).toHaveLength(1)
 })

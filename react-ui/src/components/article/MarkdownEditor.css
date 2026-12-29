@@ -1,133 +1,124 @@
-/* Markdown 编辑器样式 */
 .markdown-editor {
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-  overflow: hidden;
-  background: #fff;
-  transition: border-color 0.2s;
-}
-
-.markdown-editor:focus-within {
-  border-color: var(--color-gray-800);
-}
-
-.markdown-editor.uploading {
-  border-color: #f59e0b;
-}
-
-/* 错误状态 - 匹配原系统的红色高亮 */
-.markdown-editor.editor-error {
-  border-color: #d32f2f;
-}
-
-.markdown-editor.editor-error:focus-within {
-  border-color: #d32f2f;
-  box-shadow: 0 0 0 3px rgba(211, 47, 47, 0.1);
-}
-
-/* 工具栏 */
-.editor-toolbar {
+  position: relative;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 12px;
-  background: #f9fafb;
-  border-bottom: 1px solid #e5e7eb;
-  flex-wrap: wrap;
-  gap: 8px;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border-color, #ddd);
+  border-radius: 9px;
+  background: var(--bg-primary);
 }
-
-.toolbar-group {
+.markdown-editor:focus-within { border-color: var(--color-gray-500); }
+.markdown-editor.editor-error { border-color: var(--color-error); }
+.article-edit-page:has(.writing-full, .fullscreen-preview-modal) { animation: none; }
+.admin-layout:has(.writing-full, .fullscreen-preview-modal) .admin-mobile-toggle { display: none; }
+.admin-main:has(.markdown-editor) { touch-action: auto; }
+.admin-main:has(.writing-full, .fullscreen-preview-modal) { overflow: hidden; }
+.markdown-editor.writing-full {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  height: 100vh;
+  height: 100dvh;
+  border: 0;
+  border-radius: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.writing-modes, .editor-toolbar, .toolbar-group, .editor-statusbar {
   display: flex;
   align-items: center;
   gap: 4px;
-  flex-wrap: nowrap;
 }
-
-.toolbar-btn {
+.writing-modes, .editor-toolbar, .editor-statusbar {
+  padding: 6px 12px;
+  flex: none;
+  font-size: .85rem;
+  border-bottom: 1px solid var(--bg-tertiary);
+}
+.writing-modes { flex-wrap: wrap; }
+.writing-modes > button:last-child { margin-left: auto; }
+.editor-toolbar { overflow-x: auto; background: var(--bg-secondary); scrollbar-width: thin; }
+.writing-modes button, .editor-toolbar button, .writing-outline button, .writing-matches button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 32px;
-  height: 32px;
-  padding: 0 8px;
-  background: #fff;
-  border: 1px solid #d1d5db;
-  border-radius: 4px;
-  font-size: 13px;
-  font-weight: 500;
-  color: #374151;
+  flex-shrink: 0;
+  gap: 6px;
+  padding: 6px 10px;
+  color: var(--text-secondary);
+  background: transparent;
+  font: inherit;
+  line-height: 1.4;
   cursor: pointer;
-  transition: all 0.15s ease;
+  border: 0;
+  border-radius: 5px;
+  min-height: 34px;
 }
-
-.toolbar-btn:hover:not(:disabled) {
-  background: #f3f4f6;
-  border-color: #9ca3af;
+.editor-toolbar button { padding: 6px; width: 34px; }
+.markdown-editor button:disabled { opacity: .5; cursor: default; }
+.markdown-editor button:hover:not(:disabled) { color: var(--text-primary); background: var(--bg-tertiary); }
+.writing-modes button[aria-pressed=true], .writing-matches button[aria-selected=true] {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--color-accent) 24%, var(--bg-primary));
 }
-
-.toolbar-btn:active:not(:disabled) {
-  background: #e5e7eb;
-  transform: translateY(1px);
+.editor-container { display: flex; height: var(--editor-height); position: relative; min-height: 0; }
+.writing-full .editor-container { flex: 1; }
+.editor-pane, .preview-pane { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; }
+.editor-textarea, .preview-pane {
+  padding: 22px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  overflow: auto;
+  overscroll-behavior: contain;
 }
-
-.toolbar-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.toolbar-btn.active {
-  background: #3b82f6;
-  border-color: #3b82f6;
-  color: #fff;
-}
-
-.toolbar-btn-upload {
-  position: relative;
-  background: #eff6ff;
-  border-color: #3b82f6;
-  color: #3b82f6;
-}
-
-.toolbar-btn-upload:hover:not(:disabled) {
-  background: #dbeafe;
-}
-
-/* 编辑器容器 */
-.editor-container {
-  position: relative;
-}
-
-.editor-pane,
-.preview-pane {
-  position: relative;
-}
-
-/* 文本区域 */
 .editor-textarea {
+  display: block;
   width: 100%;
-  padding: 16px;
+  height: 100%;
+  resize: none;
   border: none;
   outline: none;
-  font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', 'Consolas', monospace;
-  font-size: 14px;
-  line-height: 1.7;
-  color: #1f2937;
-  background: #fff;
-  resize: vertical;
+  line-height: 1.85;
+  font-family: Consolas, 'SFMono-Regular', monospace;
+  font-size: .9375rem;
+  tab-size: 2;
 }
-
-.editor-textarea::placeholder {
-  color: #9ca3af;
+.editor-textarea:focus-visible { outline-offset: -2px; }
+.writing-full .editor-pane:only-child .editor-textarea {
+  padding-inline: max(24px, (100% - 820px) / 2);
+  font-size: 1.05rem;
 }
-
-/* 预览区域 */
-.preview-pane {
-  padding: 16px;
-  background: #fff;
-  overflow-x: auto;
+.preview-pane { border-left: 1px solid var(--bg-tertiary); overflow-wrap: anywhere; }
+.writing-outline, .writing-matches {
+  background: var(--bg-primary);
+  overflow: auto;
+  font-size: .875rem;
+  padding: 10px;
+  overscroll-behavior: contain;
 }
-
+.writing-outline { flex: 0 0 clamp(145px, 18%, 250px); border-right: 1px solid var(--bg-tertiary); }
+.writing-outline h4 { font-size: .8125rem; margin: 4px 8px 12px; }
+.writing-outline button, .writing-matches button { text-align: left; justify-content: flex-start; overflow-wrap: anywhere; width: 100%; }
+.writing-matches {
+  position: absolute;
+  inset: auto auto 10px 10px;
+  width: min(380px, calc(100% - 20px));
+  max-height: min(225px, 55%);
+  border: 1px solid var(--bg-tertiary);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 10%);
+  border-radius: 8px;
+  z-index: 2;
+}
+.writing-matches p, .writing-outline p { color: var(--text-secondary); margin: 5px; }
+.editor-statusbar {
+  justify-content: space-between;
+  font-size: .8125rem;
+  color: var(--text-secondary);
+  border: none;
+  border-top: 1px solid var(--bg-tertiary);
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
 /* 预览内容 - 复用文章详情页的样式 */
 .preview-content.prose {
   font-size: 15px;
@@ -344,98 +335,20 @@
   font-weight: 500;
 }
 
-/* 状态栏 */
-.editor-statusbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 12px;
-  background: #f9fafb;
-  border-top: 1px solid #e5e7eb;
-  font-size: 12px;
-  color: #6b7280;
-}
 
-.word-count {
-  font-weight: 500;
-}
-
-.upload-hint {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-/* 响应式 */
 @media (max-width: 768px) {
-  /* 工具栏横向滚动 */
-  .editor-toolbar {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    -webkit-overflow-scrolling: touch;
-    /* 隐藏滚动条但保持滚动功能 */
-    scrollbar-width: none;
-    -ms-overflow-style: none;
+  .writing-modes, .editor-toolbar, .editor-statusbar { padding: 4px 6px; gap: 2px; }
+  .writing-modes button { font-size: .8125rem; padding-inline: 6px; min-height: 42px; }
+  .editor-toolbar button { height: 42px; width: 42px; }
+  .editor-textarea, .writing-full .editor-pane:only-child .editor-textarea { padding: 14px; font-size: 1rem; }
+  .writing-outline {
+    position: absolute;
+    z-index: 3;
+    inset: 0 auto 0 0;
+    width: min(85%, 290px);
+    box-shadow: 8px 0 20px rgb(0 0 0 / 8%);
   }
-
-  .editor-toolbar::-webkit-scrollbar {
-    display: none;
-  }
-
-  .toolbar-group {
-    flex-shrink: 0;
-    scroll-snap-align: start;
-  }
-
-  .toolbar-btn {
-    min-width: 36px;
-    height: 36px;
-    font-size: 12px;
-    flex-shrink: 0;
-  }
-
-  .editor-textarea,
-  .preview-pane {
-    padding: 12px;
-    font-size: 14px;
-  }
-
-  .editor-statusbar {
-    flex-direction: column;
-    gap: 4px;
-    align-items: flex-start;
-  }
-}
-
-/* 深色模式支持（预留） */
-@media (prefers-color-scheme: dark) {
-  .markdown-editor {
-    background: #1f2937;
-    border-color: #374151;
-  }
-
-  .editor-toolbar {
-    background: #111827;
-    border-color: #374151;
-  }
-
-  .toolbar-btn {
-    background: #1f2937;
-    border-color: #4b5563;
-    color: #e5e7eb;
-  }
-
-  .editor-textarea {
-    background: #1f2937;
-    color: #e5e7eb;
-  }
-
-  .preview-pane {
-    background: #1f2937;
-  }
-
-  .preview-content {
-    color: #e5e7eb;
-  }
+  .writing-outline button, .writing-matches button { min-height: 44px; }
+  .editor-statusbar { padding: 8px 10px; font-size: .75rem; }
+  .fullscreen-preview-content { overflow-wrap: anywhere; }
 }
