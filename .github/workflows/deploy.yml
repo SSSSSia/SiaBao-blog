@@ -131,12 +131,20 @@ jobs:
             # 使用 fetch + reset 确保与远程完全同步
             # 云服务器上的代码不应该有本地修改
             # 注意：不要用 `git clean -fd`，否则会删掉上一步 rsync 送来的 react-ui/dist/
-            if git fetch origin main && git reset --hard origin/main; then
-              echo "✓ Code repository updated successfully"
-            else
-              echo "❌ Error: Failed to pull code repository"
-              exit 1
-            fi
+            # 云服务器到 GitHub 的连接偶尔会在传输中断开。拉取失败时保留正在运行的版本。
+            for attempt in 1 2 3; do
+              if git -c http.version=HTTP/1.1 -c http.lowSpeedLimit=1 -c http.lowSpeedTime=45 fetch origin main; then
+                break
+              fi
+              if [ "$attempt" -eq 3 ]; then
+                echo "❌ 拉取代码连续三次失败，停止本次部署"
+                exit 1
+              fi
+              echo "拉取失败，稍后重试（已尝试 $attempt 次）"
+              sleep "$((attempt * 5))"
+            done
+            git reset --hard origin/main
+            echo "✓ Code repository updated successfully"
 
             # 确认前端构建产物已就位（由上一步 rsync 同步）
             if [ ! -d "$PROJECT_DIR/react-ui/dist" ] || [ -z "$(ls -A "$PROJECT_DIR/react-ui/dist" 2>/dev/null)" ]; then

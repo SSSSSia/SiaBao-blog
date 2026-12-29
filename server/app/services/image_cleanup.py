@@ -14,8 +14,11 @@ import json
 import logging
 import re
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
+from app.core import APIException
 from app.services import file_repository as repo
+from app.services.series_service import load_config
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +44,14 @@ def extract_image_paths_from_markdown(content: str) -> set[str]:
     image_paths.update(re.findall(html_pattern, content))
 
     return image_paths
+
+
+def _series_covers() -> set[str]:
+    """覆盖全部已保存专栏，包含草稿和因文章暂时下线而隐藏的封面。"""
+    config = load_config()
+    if not config:
+        return set()
+    return {unquote(urlsplit(row.cover).path) for row in config.series if row.cover}
 
 
 def _unused_files(article_id: str, content: str | None = None) -> list[Path]:
@@ -72,6 +83,8 @@ def _unused_files(article_id: str, content: str | None = None) -> list[Path]:
         for key, post in posts.items():
             if key != article_id or content is not None:
                 protect(post.read_text(encoding="utf-8-sig"))
+        for cover in _series_covers():
+            protect(cover)
 
         try:
             revisions = list((repo.DATA_DIR / "revisions").iterdir())
@@ -84,8 +97,8 @@ def _unused_files(article_id: str, content: str | None = None) -> list[Path]:
                     return []
                 protect(revision["content"])
         return list(candidates)
-    except (OSError, ValueError, TypeError, repo.ArticleIndexError):
-        logger.warning("无法核对全部文章和修订稿，跳过文章 %s 的图片清理", article_id)
+    except (OSError, ValueError, TypeError, APIException, repo.ArticleIndexError):
+        logger.warning("无法核对全部文章、修订稿和专栏，跳过文章 %s 的图片清理", article_id)
         return []
 
 
@@ -176,6 +189,12 @@ def cleanup_old_avatar(new_avatar_path: str | None = None) -> dict:
     if not general_dir.exists():
         return {"deleted_count": 0, "freed_space": 0, "freed_space_mb": 0}
 
+    try:
+        covers = _series_covers()
+    except (APIException, ValueError):
+        logger.warning("无法核对专栏封面，跳过头像清理")
+        return {"deleted_count": 0, "freed_space": 0, "freed_space_mb": 0}
+
     deleted_count = 0
     freed_space = 0
 
@@ -189,7 +208,7 @@ def cleanup_old_avatar(new_avatar_path: str | None = None) -> dict:
             relative_path = f"/public/uploads/general/{img_file.name}"
 
             # 如果是新头像，则保留；否则删除
-            if new_avatar_path and relative_path == new_avatar_path:
+            if relative_path == new_avatar_path or relative_path in covers:
                 continue
 
             file_size = img_file.stat().st_size

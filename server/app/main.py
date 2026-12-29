@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from app.api import articles, auth, comments, explore, health, site_config, upload
+from app.api import articles, auth, comments, explore, health, series, site_config, upload
 from app.core.config import get_settings
 from app.core.exceptions import register_exception_handlers
 
@@ -90,6 +90,7 @@ app.add_middleware(
 app.include_router(health.router)
 app.include_router(auth.router, prefix="/api")
 app.include_router(articles.router, prefix="/api")
+app.include_router(series.router, prefix="/api")
 app.include_router(comments.router, prefix="/api")
 app.include_router(site_config.router, prefix="/api/site")
 app.include_router(explore.router, prefix="/api")

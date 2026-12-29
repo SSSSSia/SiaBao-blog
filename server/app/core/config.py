@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     host: str = "0.0.0.0"
     port: int = 9090
     debug: bool = False
+    domain: str = "siabao.top"
 
     # CORS
     cors_origins: str = "http://localhost:5173,http://localhost:4173"
