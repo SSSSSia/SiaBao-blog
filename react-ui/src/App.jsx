@@ -27,6 +27,7 @@ const Explore = retryLazy(() => import('./pages/Explore'))
 const Admin = retryLazy(() => import('./pages/Admin/Admin'))
 const Login = retryLazy(() => import('./pages/Admin/Login'))
 const Dashboard = retryLazy(() => import('./pages/Admin/Dashboard'))
+const MediaManage = retryLazy(() => import('./pages/Admin/MediaManage'))
 const ArticleManage = retryLazy(() => import('./pages/Admin/ArticleManage'))
 const SeriesManage = retryLazy(() => import('./pages/Admin/SeriesManage'))
 const ArticleEdit = retryLazy(() => import('./pages/Admin/ArticleEdit'))
@@ -113,6 +114,7 @@ function App() {
                 <Route path='articles/new' element={<ArticleEdit />} />
                 <Route path='articles/:id/edit' element={<ArticleEdit />} />
                 <Route path='series' element={<SeriesManage />} />
+                <Route path='media' element={<MediaManage />} />
                 <Route path='settings' element={<Settings />} />
                 <Route path='*' element={<Navigate to='/admin/dashboard' replace />} />
               </Route>

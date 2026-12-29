@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Bold, Code, CodeXml, Columns2, Eye, Heading2, ImagePlus, Italic, Link2,
+  Bold, Code, CodeXml, Columns2, Eye, Heading2, ImagePlus, Images, Italic, Link2,
   List, ListOrdered, ListTree, Maximize2, Minimize2, Minus, Quote, Save, X,
 } from 'lucide-react'
 import { toast } from 'react-toastify'
@@ -10,6 +10,20 @@ import { estimateReadingTime, renderMarkdown } from '../../utils/markdown'
 import { useDebounce } from '../../hooks/useDebounce'
 import { goToOffset, linkQuery, outlineOf, syncPosition } from './editorTools'
 import './MarkdownEditor.css'
+
+const MediaManage = lazy(() => import('../../pages/Admin/MediaManage'))
+
+function MediaPicker({ pick, close }) {
+  const dialog = useRef(null)
+  useEffect(() => { dialog.current.showModal() }, [])
+  return (
+    <dialog className="media-picker" ref={dialog} onClose={close} aria-label="选择已有图片">
+      <Suspense fallback={<p>加载图片库…</p>}>
+        <MediaManage onPick={row => { pick(row.url, '图片'); close() }} onClose={close} />
+      </Suspense>
+    </dialog>
+  )
+}
 
 const formatting = [
   ['粗体', Bold, '**', '**', '粗体文本'],
@@ -32,6 +46,7 @@ export default function MarkdownEditor({
   const [isUploading, setIsUploading] = useState(false)
   const [showPreview, setShowPreview] = useState(false)
   const [full, setFull] = useState(false)
+  const [picker, setPicker] = useState(false)
   const [outline, setOutline] = useState(false)
   const [synced, setSynced] = useState(true)
   const [mobile, setMobile] = useState(() => window.innerWidth <= 768)
@@ -114,7 +129,7 @@ export default function MarkdownEditor({
     textareaRef.current?.focus({ preventScroll: true })
   }
   const keyDown = event => {
-    if (event.nativeEvent.isComposing) return
+    if (picker || event.nativeEvent.isComposing) return
     const key = event.key
     if (key === 'Escape') {
       if (suggestion) setSuggestion(null)
@@ -254,6 +269,10 @@ export default function MarkdownEditor({
             disabled={disabled || isUploading} aria-label="上传图片" title="上传图片">
             <ImagePlus size={17} />
           </button>
+          <button type="button" className="toolbar-btn" disabled={disabled || isUploading}
+            aria-label="从资源库插入" title="从资源库插入" onClick={() => setPicker(true)}>
+            <Images size={17} />
+          </button>
         </div>
       </div>
       <input type="file" ref={fileInputRef} accept="image/*" hidden onChange={e => {
@@ -310,6 +329,7 @@ export default function MarkdownEditor({
         <span className="word-count">{count} 字 · 约 {minutes} 分钟阅读</span>
         <span className="upload-hint">{full && saveStatus ? saveStatus : '输入 [[ 引用文章'}</span>
       </div>
+      {picker && <MediaPicker pick={insertImage} close={() => setPicker(false)} />}
       {mobilePreview && <div className="fullscreen-preview-modal" role="dialog" aria-modal="true" aria-label="预览文章">
         <div className="fullscreen-preview-header">
           <span className="fullscreen-preview-title">预览</span>

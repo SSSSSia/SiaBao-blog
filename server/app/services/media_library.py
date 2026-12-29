@@ -1,0 +1,190 @@
+"""图片引用和私有回收站。所有修改从文章仓库锁内调用。"""
+import filecmp
+import json
+import re
+import shutil
+from collections import defaultdict
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from urllib.parse import quote, unquote
+from uuid import uuid4
+
+from app.core import APIException
+from app.services import article_history, file_repository as repo
+from app.services.series_service import load_config
+
+EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg"}
+GRACE_DAYS = 30
+MEDIA_PATH = re.compile(r"/public/uploads/([\w.-]+/[^/\\\r\n?\"<>#]*?\.(?:jpe?g|png|gif|webp|svg))(?=$|[^\w.])", re.I)
+
+
+def folder_path(root: Path, folder: str) -> Path:
+    if not re.fullmatch(r"[\w-][\w.-]{0,199}", folder) or folder.endswith("."):
+        raise APIException("无效的图片目录")
+    path = root / folder
+    if path.is_symlink() or path.resolve().parent != root.resolve():
+        raise APIException("图片目录不可用")
+    return path
+
+
+def image_path(root: Path, key: str) -> Path:
+    parts = key.split("/")
+    if len(parts) != 2 or not re.fullmatch(r"[\w-][\w .()-]{0,240}", parts[1]):
+        raise APIException("无效的图片名称")
+    file = folder_path(root, parts[0]) / parts[1]
+    if file.suffix.lower() not in EXTENSIONS or file.is_symlink():
+        raise APIException("无效的图片文件")
+    return file
+
+
+def references(extra: str = "") -> dict:
+    """扫描所有可恢复的内容。任何来源损坏时，禁止将未知引用当成零引用。"""
+    result = defaultdict(list)
+
+    def add(text: str, kind: str, title: str, owner: str | None = None) -> None:
+        ref = {"kind": kind, "title": title, "article_id": owner}
+        for key in set(MEDIA_PATH.findall(unquote(text))):
+            if ref not in result[key]:
+                result[key].append(ref)
+
+    try:
+        index = repo._load_index(for_write=True)
+        for key, meta in index.items():
+            body = (repo.POSTS_DIR / f"{key}.md").read_text(encoding="utf-8-sig")
+            add(body + "\n" + json.dumps(meta, ensure_ascii=False), "article", meta["title"], key)
+        for table in ("revisions", "history"):
+            directory = repo.DATA_DIR / table
+            if not directory.exists():
+                continue
+            for file in directory.iterdir():
+                if file.suffix != ".json":
+                    continue
+                if table == "history":
+                    rows = article_history.load(file)
+                else:
+                    rows = [json.loads(file.read_text(encoding="utf-8-sig"))]
+                for row in rows:
+                    if not isinstance(row, dict) or not isinstance(row.get("content"), str):
+                        raise ValueError("修订内容不可读")
+                    add(row["content"] + "\n" + (row.get("excerpt") or ""),
+                        "history" if table == "history" else "revision",
+                        row.get("title") or "未命名笔记", file.stem)
+        config = load_config()
+        for series in config.series if config else []:
+            add(series.cover + "\n" + series.description, "series", series.title)
+        settings = repo.DATA_DIR / "site_config.json"
+        if settings.exists():
+            site = json.loads(settings.read_text(encoding="utf-8-sig"))
+            if not isinstance(site, dict):
+                raise ValueError("站点配置不可读")
+            add(json.dumps(site, ensure_ascii=False), "site", "站点配置")
+        add(extra, "editing", "正在保存的内容")
+    except (OSError, ValueError, TypeError, APIException, repo.ArticleIndexError) as exc:
+        raise APIException("无法完整核对图片引用，已停止清理。请检查文章索引、修订、历史版本及站点配置。",
+                           status_code=503) from exc
+    return result
+
+
+def _trash() -> Path:
+    return repo.DATA_DIR / "media-trash"
+
+
+def _record(root: Path, key: str) -> tuple[Path, dict]:
+    if not re.fullmatch("[a-f0-9]{32}", key):
+        raise APIException("无效的回收站编号")
+    directory = _trash() / key
+    if directory.is_symlink() or (directory / "content.bin").is_symlink():
+        raise APIException("无效的回收站文件")
+    try:
+        record = json.loads((directory / "info.json").read_text(encoding="utf-8"))
+        image_path(root, record["path"])
+        removed = datetime.fromisoformat(record["removed_at"])
+        eligible = removed + timedelta(days=GRACE_DAYS)
+        return directory, {**record, "id": key, "eligible_at": eligible.isoformat(),
+                           "can_purge": datetime.now(UTC) >= eligible}
+    except FileNotFoundError as exc:
+        raise APIException("回收站文件不存在", status_code=404) from exc
+    except (KeyError, ValueError, TypeError) as exc:
+        raise APIException("回收记录损坏，请检查备份", status_code=503) from exc
+
+
+def inventory(root: Path) -> dict:
+    refs = references()
+    items, trash = [], []
+    for folder in root.iterdir() if root.exists() else []:
+        if not folder.is_dir() or folder.is_symlink():
+            continue
+        for file in folder.iterdir():
+            if not file.is_file() or file.is_symlink() or file.suffix.lower() not in EXTENSIONS:
+                continue
+            key = file.relative_to(root).as_posix()
+            try:
+                image_path(root, key)
+            except APIException:
+                continue
+            stat = file.stat()
+            items.append({
+                "path": key, "filename": file.name, "size": stat.st_size, "url": "/public/uploads/" + quote(key),
+                "modified_at": datetime.fromtimestamp(stat.st_mtime, UTC).isoformat(),
+                "temporary": folder.name.startswith("temp_"), "references": refs.get(key, []),
+            })
+    for directory in _trash().iterdir() if _trash().exists() else []:
+        if directory.is_dir() and (directory / "info.json").is_file():
+            _, row = _record(root, directory.name)
+            trash.append({**row, "references": refs.get(row["path"], [])})
+    return {"items": sorted(items, key=lambda x: x["modified_at"], reverse=True),
+            "trash": sorted(trash, key=lambda x: x["removed_at"], reverse=True), "grace_days": GRACE_DAYS}
+
+
+def _copy_verified(source: Path, target: Path) -> None:
+    # 生产的 public 和 data 是两个挂载点，不能依赖跨设备 rename。
+    try:
+        with target.open("xb") as out:
+            with source.open("rb") as src:
+                shutil.copyfileobj(src, out)
+        if not filecmp.cmp(source, target, shallow=False):
+            raise OSError("图片复制核验失败")
+    except FileExistsError as exc:
+        raise APIException("目标已有同名文件，不会覆盖", status_code=409) from exc
+    except OSError:
+        target.unlink(missing_ok=True)
+        raise
+
+
+def recycle(root: Path, key: str, refs: dict | None = None) -> dict:
+    file = image_path(root, key)
+    if not file.is_file():
+        raise APIException("图片已不存在", status_code=404)
+    if (refs if refs is not None else references()).get(key):
+        raise APIException("图片仍有引用，请先移除引用", status_code=409)
+    directory = _trash() / uuid4().hex
+    directory.mkdir(parents=True)
+    record = {"path": key, "filename": file.name, "size": file.stat().st_size,
+              "removed_at": datetime.now(UTC).isoformat()}
+    try:
+        _copy_verified(file, directory / "content.bin")
+        (directory / "info.json").write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
+        file.unlink()
+    except OSError:
+        if file.is_file():
+            (directory / "content.bin").unlink(missing_ok=True)
+            (directory / "info.json").unlink(missing_ok=True)
+            directory.rmdir()
+        raise
+    return {**record, "id": directory.name}
+
+
+def finish(root: Path, key: str, *, restore: bool) -> None:
+    directory, record = _record(root, key)
+    source = directory / "content.bin"
+    if not source.is_file() or source.stat().st_size != record.get("size"):
+        raise APIException("回收文件不完整，请检查备份", status_code=409)
+    if restore:
+        target = image_path(root, record["path"])
+        target.parent.mkdir(parents=True, exist_ok=True)
+        _copy_verified(source, target)
+    elif not record["can_purge"] or references().get(record["path"]):
+        raise APIException("保留期未结束或图片仍有引用", status_code=409)
+    source.unlink()
+    (directory / "info.json").unlink()
+    directory.rmdir()

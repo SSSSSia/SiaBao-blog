@@ -4,7 +4,7 @@
  * 支持按文章 UUID 分目录存储图片
  */
 
-import { del, upload } from '../utils/request'
+import { del, get, post, upload } from '../utils/request'
 
 const API_BASE = '/api'
 
@@ -56,4 +56,12 @@ export default {
   uploadImage,
   uploadImages,
   deleteImage,
+}
+
+const library = API_BASE + '/upload/library'
+export const mediaApi = {
+  list: () => get(library),
+  recycle: path => post(library + '/trash', { path }),
+  restore: id => post(library + '/trash/' + id + '/restore'),
+  purge: id => del(library + '/trash/' + id),
 }

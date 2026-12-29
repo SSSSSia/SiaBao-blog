@@ -9,13 +9,14 @@
 - 文章保存后自动迁移临时目录到正式目录
 """
 import hashlib
-import os
 import shutil
-import uuid
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Response, UploadFile
+from pydantic import BaseModel
+
+from app.services import file_repository as repo, media_library as library
 
 from app.api.deps import get_admin_user
 from app.core import R
@@ -23,7 +24,7 @@ from app.core import R
 router = APIRouter(prefix="/upload", tags=["File Upload"])
 
 # 允许的图片格式
-ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".svg", ".webp"}
+ALLOWED_EXTENSIONS = library.EXTENSIONS
 # 最大文件大小 5MB
 MAX_FILE_SIZE = 5 * 1024 * 1024
 
@@ -117,13 +118,7 @@ async def upload_image(
     # 计算文件内容哈希
     file_hash = calculate_file_hash(content)
 
-    # 确定上传目录
-    if article_id:
-        # 按文章 ID 分目录存储
-        upload_dir = UPLOAD_BASE_DIR / article_id
-    else:
-        # 通用上传目录（用于未关联文章的图片）
-        upload_dir = UPLOAD_BASE_DIR / "general"
+    upload_dir = library.folder_path(UPLOAD_BASE_DIR, article_id or "general")
 
     # 创建上传目录
     upload_dir.mkdir(parents=True, exist_ok=True)
@@ -179,51 +174,45 @@ async def upload_image(
         return R.error(message=f"文件保存失败: {str(e)}")
 
 
+class ImageKey(BaseModel):
+    path: str
+
+
+@router.get("/library")
+async def list_library(response: Response, _admin: Annotated[dict, Depends(get_admin_user)]) -> R:
+    response.headers["Cache-Control"] = "private, no-store"
+    async with repo._index_lock:
+        return R.ok(data=library.inventory(UPLOAD_BASE_DIR))
+
+
+@router.post("/library/trash")
+async def recycle_image(body: ImageKey, _admin: Annotated[dict, Depends(get_admin_user)]) -> R:
+    async with repo._index_lock:
+        return R.ok(data=library.recycle(UPLOAD_BASE_DIR, body.path))
+
+
+@router.post("/library/trash/{key}/restore")
+async def restore_image(key: str, _admin: Annotated[dict, Depends(get_admin_user)]) -> R:
+    async with repo._index_lock:
+        library.finish(UPLOAD_BASE_DIR, key, restore=True)
+        return R.ok(message="图片已恢复")
+
+
+@router.delete("/library/trash/{key}")
+async def purge_image(key: str, _admin: Annotated[dict, Depends(get_admin_user)]) -> R:
+    async with repo._index_lock:
+        library.finish(UPLOAD_BASE_DIR, key, restore=False)
+        return R.ok(message="已永久删除")
+
+
 @router.delete("/image/{filename}")
 async def delete_image(
-    filename: str,
-    article_id: Annotated[str | None, None] = None,
-    _admin: Annotated[dict, Depends(get_admin_user)] = None,
+    filename: str, _admin: Annotated[dict, Depends(get_admin_user)], article_id: str | None = None,
 ) -> R:
-    """
-    删除上传的图片文件
-
-    支持按文章 ID 定位文件删除。
-
-    Args:
-        filename: 要删除的文件名
-        article_id: 文章 ID（可选），用于定位文件
-        _admin: 管理员用户（通过依赖注入验证）
-
-    Returns:
-        删除结果
-    """
-    # 安全检查：确保文件名不包含路径遍历
-    if "/" in filename or "\\" in filename or ".." in filename:
-        return R.error(message="非法的文件名")
-
-    # 确定文件路径
-    if article_id:
-        file_path = UPLOAD_BASE_DIR / article_id / filename
-    else:
-        file_path = UPLOAD_BASE_DIR / "general" / filename
-
-    # 检查文件是否存在
-    if not file_path.exists():
-        return R.error(message="文件不存在")
-
-    try:
-        os.remove(file_path)
-
-        # 如果文章目录为空，删除该目录
-        if article_id:
-            article_dir = UPLOAD_BASE_DIR / article_id
-            if article_dir.exists() and not list(article_dir.iterdir()):
-                article_dir.rmdir()
-
-        return R.ok(message="删除成功")
-    except Exception as e:
-        return R.error(message=f"删除失败: {str(e)}")
+    """旧入口与资源管理执行同样的核对与回收流程。"""
+    async with repo._index_lock:
+        library.recycle(UPLOAD_BASE_DIR, f"{article_id or 'general'}/{filename}")
+        return R.ok(message="已移入回收站")
 
 
 @router.get("/images/{article_id}")
@@ -245,7 +234,7 @@ async def list_article_images(
     if ".." in article_id or "/" in article_id or "\\" in article_id:
         return R.error(message="非法的文章 ID")
 
-    article_dir = UPLOAD_BASE_DIR / article_id
+    article_dir = library.folder_path(UPLOAD_BASE_DIR, article_id)
 
     if not article_dir.exists():
         return R.ok(data={"images": [], "article_id": article_id})
@@ -287,8 +276,8 @@ def migrate_temp_images(temp_article_id: str, real_article_id: str) -> dict:
     import logging
     logger = logging.getLogger(__name__)
 
-    temp_dir = UPLOAD_BASE_DIR / temp_article_id
-    real_dir = UPLOAD_BASE_DIR / real_article_id
+    temp_dir = library.folder_path(UPLOAD_BASE_DIR, temp_article_id)
+    real_dir = library.folder_path(UPLOAD_BASE_DIR, real_article_id)
 
     if not temp_dir.exists():
         return {"migrated_count": 0, "updated_paths": {}}
@@ -302,7 +291,7 @@ def migrate_temp_images(temp_article_id: str, real_article_id: str) -> dict:
 
         # 迁移所有文件
         for file_path in temp_dir.iterdir():
-            if file_path.is_file():
+            if file_path.is_file() and not file_path.is_symlink():
                 dest_path = real_dir / file_path.name
                 shutil.move(str(file_path), str(dest_path))
                 migrated_count += 1
@@ -313,9 +302,9 @@ def migrate_temp_images(temp_article_id: str, real_article_id: str) -> dict:
                 updated_paths[old_path] = new_path
 
 
-        # 删除临时目录（使用 rmtree 确保删除整个目录及其内容）
+        # 只移除已迁空的临时目录。
         try:
-            shutil.rmtree(temp_dir)
+            temp_dir.rmdir()
             logger.debug(f"Removed temp directory: {temp_dir}")
         except OSError as e:
             logger.warning(f"Could not remove temp directory: {temp_dir}, error: {e}")

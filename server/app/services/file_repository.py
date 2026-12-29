@@ -741,8 +741,7 @@ async def update_article(article_id: str, article_data: dict) -> dict | None:
         cleanup_result = cleanup_article_images(article_id, content)
         if cleanup_result["deleted_count"] > 0:
             logger.info(
-                f"Cleaned up {cleanup_result['deleted_count']} unused image(s) "
-                f"for article {article_id}, freed {cleanup_result['freed_space_mb']} MB"
+                "文章 %s 的 %s 张未引用图片已移入回收站", article_id, cleanup_result["deleted_count"]
             )
     except Exception as e:
         # Don't fail the article update if cleanup fails

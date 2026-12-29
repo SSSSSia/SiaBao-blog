@@ -64,6 +64,7 @@ async def update_site_config(config_data: SiteConfigUpdate) -> dict:
         Updated configuration dict
     """
     current_config = _load_config()
+    previous_avatar = (current_config.get('user_profile') or {}).get('avatar')
 
     # Update fields if provided
     if config_data.featured_article_ids is not None:
@@ -79,21 +80,11 @@ async def update_site_config(config_data: SiteConfigUpdate) -> dict:
     # Save updated configuration
     _save_config(current_config)
 
-    # Always cleanup old avatar files in general directory when user_profile is updated
-    # This ensures orphaned files are cleaned up even if the avatar hasn't changed
-    if config_data.user_profile is not None:
-        current_avatar = current_config.get("user_profile", {}).get("avatar")
-
-        try:
+    # 只处理被替换的头像，通用目录还存有等待复用的资源。
+    if previous_avatar and config_data.user_profile is not None:
+        current_avatar = current_config["user_profile"].get("avatar")
+        if previous_avatar != current_avatar:
             from app.services.image_cleanup import cleanup_old_avatar
-            cleanup_result = cleanup_old_avatar(current_avatar)
-            if cleanup_result["deleted_count"] > 0:
-                logger.info(
-                    f"Cleaned up {cleanup_result['deleted_count']} old avatar(s), "
-                    f"freed {cleanup_result['freed_space_mb']} MB"
-                )
-        except Exception as e:
-            # Don't fail the config update if cleanup fails
-            logger.warning(f"Failed to cleanup old avatar: {e}")
+            cleanup_old_avatar(current_avatar, previous_avatar)
 
     return current_config

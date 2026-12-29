@@ -1,0 +1,66 @@
+.media-page { margin: 0 auto; max-width: 1320px; color: var(--text-primary); font-size: .9rem; }
+.media-page :is(h1, h2) { margin: 0 auto 0 0; font-size: clamp(1.45rem, 3vw, 2.1rem); }
+.media-page button, .media-dialog-close {
+  border: 1px solid var(--border-color, #ddd);
+  color: var(--text-primary);
+  background: var(--bg-primary);
+  font: inherit;
+  font-size: .855rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 12px;
+  min-height: 40px;
+  border-radius: 7px;
+}
+.media-page button:hover:not(:disabled) { border-color: var(--color-gray-500); }
+.media-page button:disabled { opacity: .4; cursor: not-allowed; }
+.media-page button.media-upload { background: var(--text-primary); color: var(--bg-primary); }
+.media-top, .media-filters, .media-tabs, .media-search, .media-actions {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+}
+.media-filters { margin: 22px 0 14px; justify-content: space-between; gap: 14px; }
+.media-tabs { padding: 4px; border-radius: 9px; background: var(--bg-secondary); gap: 2px; }
+.media-tabs button { border: 0; background: transparent; min-height: 36px; color: var(--text-secondary); }
+.media-tabs button[aria-pressed=true] { background: var(--bg-primary); color: var(--text-primary); box-shadow: 0 1px 6px #00000012; }
+.media-search { flex-wrap: nowrap; border: 1px solid var(--border-color, #ddd); padding: 0 12px; min-height: 44px; border-radius: 8px; }
+.media-search:focus-within { border-color: var(--color-accent); }
+.media-search input { flex: 1; min-width: 0; border: none; outline: none; color: inherit; font: inherit; background: transparent; }
+.media-page > p { margin-block: 14px; color: var(--text-secondary); }
+.media-page .media-error { color: var(--color-error); }
+.media-empty { text-align: center; padding: 56px 0; }
+.media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 235px), 1fr)); gap: 16px; }
+.media-card { display: flex; flex-direction: column; min-width: 0; border-radius: 11px; border: 1px solid var(--bg-tertiary); overflow: hidden; }
+.media-page .media-thumb { border-radius: 0; width: 100%; padding: 0; background: var(--bg-secondary); border: none; cursor: zoom-in; aspect-ratio: 16 / 10; }
+.media-thumb img { object-fit: contain; width: 100%; height: 100%; min-height: 0; }
+.media-body { padding: 12px 14px; }
+.media-body h3 { font-size: .935rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-bottom: 3px; }
+.media-body small, .media-body p { color: var(--text-secondary); font-size: .8125rem; overflow-wrap: anywhere; }
+.media-body details { margin-top: 6px; }
+.media-body summary { cursor: pointer; font-size: .82rem; }
+.media-actions { padding: 0 14px 14px; margin-top: auto; justify-content: space-between; }
+.media-actions button { font-size: .8125rem; }
+.media-icon, .media-actions button[aria-label] { width: 40px; padding: 6px; }
+.media-page .media-more { display: flex; margin: 16px auto; }
+.media-preview, .media-picker {
+  position: fixed; margin: auto; padding: 20px; width: min(94vw, 1000px); max-height: 88dvh; overflow: auto;
+  color: var(--text-primary); border: none; background: var(--bg-primary); border-radius: 14px; overscroll-behavior: contain;
+}
+.media-preview::backdrop, .media-picker::backdrop { background: rgb(0 0 0 / 50%); }
+.media-preview img { max-height: 70dvh; max-width: 100%; object-fit: contain; display: block; margin: 12px auto; }
+.media-preview button { float: right; }
+.media-preview p { overflow-wrap: anywhere; text-align: center; }
+@media (max-width: 640px) {
+  .media-top h1, .media-top h2 { font-size: 1.25rem; }
+  .media-top { gap: 5px; }
+  .media-search, .media-tabs { width: 100%; min-width: 0; }
+  .media-tabs { display: grid; grid-template-columns: repeat(2, 1fr); }
+  .media-filters { margin-top: 12px; gap: 8px; }
+  .media-page button { min-height: 44px; }
+  .media-grid { gap: 12px; }
+  .media-picker { padding: 12px; }
+  .media-picker .media-tabs { grid-template-columns: repeat(3, 1fr); }
+  .media-picker .media-tabs button { padding: 4px; font-size: .8125rem; }
+}
