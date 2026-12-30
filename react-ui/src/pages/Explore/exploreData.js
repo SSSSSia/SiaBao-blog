@@ -59,7 +59,7 @@ function personalGraph(articles, technical) {
   return { nodes, edges, meta: { nodeCount: nodes.length, edgeCount: edges.length, articleCount: articles.length } }
 }
 
-function trendsGraph(articles, graph) {
+function trendsGraph(articles, graph, trends) {
   // 用当前公开列表校正缓存快照，避免下线或改标题后出现过期链接。
   const byId = new Map(articles.map(a => [a.id, a]))
   const nodes = []
@@ -77,16 +77,16 @@ function trendsGraph(articles, graph) {
   }
   const ids = new Set(nodes.map(node => node.id))
   const edges = graph.edges.filter(edge => ids.has(edge.source) && ids.has(edge.target))
-  return { nodes, edges, meta: { ...graph.meta, nodeCount: nodes.length, edgeCount: edges.length } }
+  return { nodes, edges, meta: { ...graph.meta, trends, nodeCount: nodes.length, edgeCount: edges.length } }
 }
 
 export async function loadExploreGraph(view, force = false) {
   const trends = view === 'trends'
-  const snapshot = exploreApi.getGraph({ force }).then(result => result.graph)
+  const snapshot = exploreApi.getGraph({ force })
   const catalog = fetchPublicCatalog(force).then(result => result.articles)
-  const [articles, graph] = await Promise.all([
+  const [articles, data] = await Promise.all([
     trends ? catalog.catch(() => []) : catalog,
     trends ? snapshot : snapshot.catch(() => null),
   ])
-  return trends ? trendsGraph(articles, graph) : personalGraph(articles, graph)
+  return trends ? trendsGraph(articles, data.graph, data.trends) : personalGraph(articles, data?.graph)
 }

@@ -21,6 +21,15 @@ beforeEach(() => {
 })
 afterEach(() => vi.restoreAllMocks())
 
+it('官方日榜保留未入图项目，与星图生成时间及个人图谱独立', async () => {
+  const daily = { items: [{ repo: 'org/missing', rank: 6 }], stale: true, fetchedAt: '2026-12-01T12:00:00Z' }
+  exploreApi.getGraph.mockResolvedValue({ graph: technical, trends: { daily } })
+  const result = await loadExploreGraph('trends')
+  expect(result.meta.trends.daily).toEqual(daily)
+  expect(result.nodes.some(n => n.github?.repo === 'org/missing')).toBe(false)
+  expect((await loadExploreGraph('mine')).meta.trends).toBeUndefined()
+})
+
 it('站内图谱保留所有公开概念、文章和关联边，文章可反向定位被趋势图裁剪掉的节点', async () => {
   const { nodes, edges } = await loadExploreGraph('mine')
   expect(articleApi.getList).toHaveBeenCalledWith(expect.objectContaining({ status: 'published' }))

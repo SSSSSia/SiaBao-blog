@@ -38,6 +38,7 @@ GITHUB_STALE_FACTOR = 1.5
 _graph_cache: dict | None = None
 _graph_built_at: float = 0.0
 _graph_blog_hash: str = ""
+_graph_github_fetch: str | None = None
 _GRAPH_TTL_SECONDS = 3600  # 1h
 
 # 标签共现矩阵缓存：共现只依赖 published 文章的 tags，而 blog_hash 正是 published
@@ -296,47 +297,47 @@ def _build_blog_signals() -> tuple[dict, dict, list[dict], str]:
 # ---------------------------------------------------------------------------
 # Public entry
 # ---------------------------------------------------------------------------
-async def build_explore_graph(force: bool = False) -> dict:
+async def build_explore_graph(force: bool = False, github: dict | None = None) -> dict:
     """Build (or return cached) the constellation graph: {nodes, edges, meta}.
 
     ``force`` bypasses the in-memory cache so a refresh (which also forces a
     GitHub re-fetch upstream) actually rebuilds the graph from fresh signals —
     otherwise the graph stays pinned to its pre-refresh state for up to the TTL.
     """
-    global _graph_cache, _graph_built_at, _graph_blog_hash
+    global _graph_cache, _graph_built_at, _graph_blog_hash, _graph_github_fetch
 
     tag_agg, cat_agg, _published, blog_hash = _build_blog_signals()
 
+    if github is None:
+        github = await github_trending_service.get_github_data()
     now = _now_ts()
     cache_valid = (
         not force
         and _graph_cache is not None
         and blog_hash == _graph_blog_hash
+        and _graph_github_fetch == (github or {}).get("fetched_at")
         and (now - _graph_built_at) < _GRAPH_TTL_SECONDS
     )
     if cache_valid:
         return _graph_cache
 
-    graph = await _construct(tag_agg, cat_agg, blog_hash)
+    graph = await _construct(tag_agg, cat_agg, blog_hash, github=github)
     _graph_cache = graph
     _graph_built_at = now
     _graph_blog_hash = blog_hash
+    _graph_github_fetch = (github or {}).get("fetched_at")
     return graph
 
 
-async def _construct(tag_agg: dict, cat_agg: dict, blog_hash: str) -> dict:
+async def _construct(tag_agg: dict, cat_agg: dict, blog_hash: str, github: dict | None = None) -> dict:
     curated = _load_curated()
     concepts = curated.get("concepts", [])
     curated_links = curated.get("links", [])
 
     # --- GitHub data (may be None if disabled / failed) ---
-    github = None
-    try:
+    if github is None:
         github = await github_trending_service.get_github_data()
-    except Exception as e:  # noqa: BLE001
-        logger.warning("GitHub data unavailable for graph: %s", e)
-        github = None
-    repos = (github or {}).get("repos", []) if github else []
+    repos = (github or {}).get("repos", [])
 
     # --- 可选外部信号源（各自默认关闭；失败返回 None，优雅降级）---
     npm = None
@@ -447,7 +448,7 @@ async def _construct(tag_agg: dict, cat_agg: dict, blog_hash: str) -> dict:
 
     # --- 4. GitHub repos ---
     if repos:
-        star_max = max((r.get("stars", 0) for r in repos), default=1) or 1
+        star_max = max((r.get("stars") or 0 for r in repos), default=1) or 1
         mom_values = [r.get("momentum", 0.0) for r in repos if r.get("momentum")]
         mom_max = max(mom_values, default=1.0) or 1.0
         seen_per_topic: dict[str, int] = {}
@@ -481,38 +482,33 @@ async def _construct(tag_agg: dict, cat_agg: dict, blog_hash: str) -> dict:
             # 不应被同话题的「累计 star 大户」挤出图谱。
             if not is_trending and seen_per_topic.get(cap_key, 0) >= 5:
                 continue
-            seen_per_topic[cap_key] = seen_per_topic.get(cap_key, 0) + 1
+            if not is_trending:
+                seen_per_topic[cap_key] = seen_per_topic.get(cap_key, 0) + 1
 
             category = nodes[concept_id]["category"] if concept_id and concept_id in nodes else "github"
-            gh_weight = (r.get("stars", 0) / star_max)
-            gh_momentum = (r.get("momentum", 0.0) / mom_max) if mom_max else 0.0
-            if is_trending:
-                # 官方榜排名是最真实的上升信号：rank 1 → 1.0，随名次衰减，0.4 托底
-                # （0.4 恰好是前端 render 的辉光阈值，保证榜单节点一定「发光」）。
-                rank_momentum = max(0.4, 1.0 - (t_rank - 1) / 12.0)
-                gh_momentum = max(gh_momentum, rank_momentum)
-            # 权重融合 stars（使用量代理）+ momentum（上升势能）：让「新星」也能浮上来，
-            # 不被 stars 长期霸榜的老仓库压死。mw 控制动量占比，默认 0.2。
+            gh_weight = (r.get("stars") or 0) / star_max
+            gh_momentum = r.get("momentum", 0.0) / mom_max
+            # 榜单身份已单独保留，不用名次人为抬高实测增量。
             mw = settings.explore_github_momentum_weight
             mw = max(0.0, min(mw, 0.6))  # 钳制，避免动量占比过高喧宾夺主
             gh_score = (1.0 - mw) * gh_weight + mw * gh_momentum
             github_payload = {
                 "repo": repo,
-                "stars": r.get("stars", 0),
+                "stars": r.get("stars") or 0,
                 "language": r.get("language", ""),
                 "url": r.get("url", ""),
                 "description": r.get("description", ""),
             }
             if is_trending:
                 trending_list = [
-                    {"since": t_since, "rank": t_rank, "periodStars": t_stars or 0}
+                    {"since": t_since, "rank": t_rank, "periodStars": t_stars}
                 ]
                 if t_also.get("since") and t_also.get("rank"):
                     trending_list.append(
                         {
                             "since": t_also["since"],
                             "rank": t_also["rank"],
-                            "periodStars": t_also.get("periodStars") or 0,
+                            "periodStars": t_also.get("periodStars"),
                         }
                     )
                 github_payload["trending"] = trending_list
@@ -655,15 +651,9 @@ async def _construct(tag_agg: dict, cat_agg: dict, blog_hash: str) -> dict:
     node_list.sort(key=lambda n: n.get("weight", 0), reverse=True)
     max_nodes = settings.explore_max_nodes
     if len(node_list) > max_nodes:
-        keep_ids = {
-            n["id"]
-            for n in node_list
-            if (n.get("github") or {}).get("trending")
-        }
-        for n in node_list:
-            if len(keep_ids) >= max_nodes:
-                break
-            keep_ids.add(n["id"])
+        # 即使配置的图谱容量低于上榜项目数，独立榜单仍能打开未入图的仓库。
+        priority = sorted(node_list, key=lambda n: not (n.get("github") or {}).get("trending"))
+        keep_ids = {n["id"] for n in priority[:max(0, max_nodes)]}
         edges = [e for e in edges if e["source"] in keep_ids and e["target"] in keep_ids]
         node_list = [n for n in node_list if n["id"] in keep_ids]
 

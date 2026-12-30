@@ -74,15 +74,15 @@ async def get_graph(
     ``BackgroundTasks`` (the first stale request returns the previous cache and
     the refresh runs after the response). ``force=true`` refreshes synchronously.
     """
-    if force:
-        await github_trending_service.get_github_data(force=True)
-    else:
-        background_tasks.add_task(github_trending_service.get_github_data, False)
+    if not force:
+        background_tasks.add_task(github_trending_service.refresh_if_needed)
 
-    graph = await explore_service.build_explore_graph(force=force)
+    github = await github_trending_service.get_github_data(force=force)
+    graph = await explore_service.build_explore_graph(force=force, github=github)
     return R.ok(
         data={
             "graph": graph,
+            "trends": github_trending_service.trend_boards(github),
             "fetched_at": datetime.now(timezone.utc).isoformat(),
             "github_enabled": settings.explore_github_enabled,
         }
@@ -91,9 +91,12 @@ async def get_graph(
 
 @router.get("/github")
 async def get_github(
+    background_tasks: BackgroundTasks,
     force: bool = Query(False, description="Force a synchronous refresh"),
 ) -> R:
     """Return the raw GitHub trending cache (for debugging / preview)."""
+    if not force:
+        background_tasks.add_task(github_trending_service.refresh_if_needed)
     data = await github_trending_service.get_github_data(force=force)
     return R.ok(data=data)
 
@@ -166,6 +169,10 @@ async def explore_health() -> R:
     return R.ok(data={
         "sources": sources,
         "github_stale": _github_is_stale(gh),
+        "trends": {
+            period: {"count": len(board["items"]), "last_fetch": board["fetchedAt"], "stale": board["stale"]}
+            for period, board in github_trending_service.trend_boards(gh).items()
+        },
         "star_history_enabled": settings.explore_star_history_enabled,
         "refresh_interval_seconds": settings.explore_refresh_interval_seconds,
     })

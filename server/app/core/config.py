@@ -48,15 +48,13 @@ class Settings(BaseSettings):
     explore_hn_cache_ttl: int = 21600  # HN 缓存 TTL 秒（6h，热度变化快）
     explore_feed_enabled: bool = False  # RSS/Atom 技术博客订阅（内容侧新源）
     explore_feed_cache_ttl: int = 21600  # feed 缓存 TTL 秒
-    explore_star_history_enabled: bool = (
-        False  # 用 stars 历史快照算周增量，作为真·trending 动量（替代脆弱 scrape）
-    )
+    explore_star_history_enabled: bool = True  # 存储真实上榜记录和 Star 采样，供 24h / 7d 热度计算
 
     # Explore — 权重/动量公式系数（抽配置便于调参）
     explore_blog_momentum_lambda_days: float = 60.0  # 博客动量指数衰减时间常数
-    explore_github_momentum_weight: float = 0.2  # GitHub 权重中 momentum 占比
+    explore_github_momentum_weight: float = 0.4  # 仅影响图谱节点权重，官方榜单保持原序
 
-    # Explore — 后台定时刷新间隔秒（0=关闭，仅懒刷新）。默认 12h = cache_ttl/2
+    # Explore — 后台定时刷新间隔秒（0=关闭，仅懒刷新）。默认 12h
     explore_refresh_interval_seconds: int = 43200
 
     model_config = {"env_file": ".env", "case_sensitive": False, "extra": "ignore"}

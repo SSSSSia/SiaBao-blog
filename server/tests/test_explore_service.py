@@ -221,7 +221,7 @@ async def test_node_prune_respects_cap(monkeypatch):
 # GitHub trending — 官方飙升榜身份进图谱
 # ---------------------------------------------------------------------------
 async def test_trending_repo_bypasses_cap_and_carries_badge(monkeypatch):
-    """官方飙升榜仓库：豁免每话题上限、携带 trending 徽标、rank 动量 ≥0.4。"""
+    """官方榜仓库豁免话题上限、携带徽标，排名本身不抬高增量。"""
 
     async def _gh():
         return {
@@ -231,7 +231,7 @@ async def test_trending_repo_bypasses_cap_and_carries_badge(monkeypatch):
                     {"repo": f"plain/p{i}", "stars": 100, "language": "Nim", "topics": [], "momentum": 0.1}
                     for i in range(6)
                 ],
-                # 榜首仓库排在最后且动量更低，仍应入选并发光
+                # 榜首仓库排在最后且动量更低，仍应入选
                 {
                     "repo": "rising/star",
                     "stars": 50,
@@ -256,7 +256,7 @@ async def test_trending_repo_bypasses_cap_and_carries_badge(monkeypatch):
     assert tr["github"]["trending"] == [
         {"since": "daily", "rank": 1, "periodStars": 812}
     ]
-    assert tr["momentum"] >= 0.4  # rank 动量托底（前端辉光阈值）
+    assert tr["momentum"] < by_id["gh:plain/p4"]["momentum"]
 
 
 async def test_trending_dual_list_node_carries_both_badges(monkeypatch):

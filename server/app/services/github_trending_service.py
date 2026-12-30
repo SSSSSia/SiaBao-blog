@@ -1,19 +1,5 @@
 # -*- coding: utf-8 -*-
-"""GitHub Trending data agent for the Knowledge Constellation.
-
-There is no official Trending API, so two sources are combined:
-  1. GitHub Search API — rich metadata (topics / created_at / real
-     ``stars / age`` momentum), but ranked by raw stars.
-  2. github.com/trending daily+weekly pages (HTML scrape) — the only signal
-     that reflects genuine rising repos, with each page's rank and the
-     per-period star delta ("N stars today / this week").
-
-Search wins on metadata overlap (it has the topic/age data needed to join a
-repo back to a curated concept), but the trending fields survive the merge so
-official rising repos stay identifiable in the graph. Results are cached to
-JSON with a lazy TTL refresh and degrade gracefully — any failure returns
-``None`` so the constellation still renders from curated + blog data.
-"""
+"""探索页的 GitHub 信号。独立保留官方日榜和周榜，搜索结果只补充星图候选和元数据。"""
 
 from __future__ import annotations
 
@@ -21,11 +7,13 @@ import asyncio
 import json
 import logging
 import re
+import time
 from datetime import datetime, timedelta, timezone
 
 import httpx
 
 from app.core.config import get_settings
+from app.services import trend_history
 from app.services.file_repository import DATA_DIR
 
 settings = get_settings()
@@ -38,10 +26,10 @@ REQUEST_TIMEOUT = 15.0  # seconds — project rule: all network calls must time 
 # 缓存 schema 版本：payload 结构变更时 bump。旧结构缓存即使 fetched_at 尚在 TTL 内
 # 也视为过期——否则部署重启时 preheat 看到「新鲜但缺新字段」的缓存会跳过重抓，
 # 新功能静默失效（曾因此上线后 2 小时内 trending 一直是空的）。
-CACHE_SCHEMA_VERSION = 2
-# Star 历史保留窗口：超过此时长的快照剪枝，控制 history 文件体积。
-HISTORY_MAX_AGE_DAYS = 90
-HISTORY_MAX_POINTS = 16
+CACHE_SCHEMA_VERSION = 3
+# 多个页面同时过期、连续点击同步、上游不可用时，合并短时间内的重复请求。
+RETRY_SECONDS = 300
+FETCH_BUDGET = 35  # 两路并行，给前端 60 秒同步超时留出图谱构建时间
 
 # Topics / languages to query. Keys match curated concept github_topics where
 # possible so fetched repos can be joined back to concepts.
@@ -87,6 +75,8 @@ TRENDING_HEADERS = {
 }
 
 _refresh_lock = asyncio.Lock()
+_last_attempt: float | None = None
+_failed = False
 
 
 def _now_iso() -> str:
@@ -98,8 +88,9 @@ def _load_cache() -> dict | None:
         return None
     try:
         with open(CACHE_FILE, encoding="utf-8-sig") as f:
-            return json.load(f)
-    except (OSError, json.JSONDecodeError) as e:
+            data = json.load(f)
+            return data if isinstance(data, dict) else None
+    except (OSError, ValueError) as e:
         logger.warning("Failed to load github cache: %s", e)
         return None
 
@@ -119,11 +110,7 @@ def _save_cache_atomic(data: dict) -> None:
 
 
 def _load_history() -> dict:
-    """Load star-history snapshots: {repo: [{ts, stars}, ...]}.
-
-    Returns ``{}`` on any failure (never raises) — velocity just degrades to
-    raw stars when no history is available.
-    """
+    """仅记录真实抓取，旧版历史由 trend_history 迁移。"""
     if not HISTORY_FILE.exists():
         return {}
     try:
@@ -146,71 +133,6 @@ def _save_history_atomic(data: dict) -> None:
         if temp_file.exists():
             temp_file.unlink()
         raise
-
-
-def _update_history(repos: list[dict]) -> dict:
-    """Append today's stars snapshot per repo, prune old points, persist.
-
-    ``repos`` is the assembled repo list (each needs ``repo`` + ``stars``).
-    Returns the updated history dict. Pure-persistence step — velocity itself
-    is computed in ``_apply_velocity`` from the *previous* run's snapshot.
-    """
-    history = _load_history()
-    now = _now_iso()
-    for r in repos:
-        name = r.get("repo")
-        if not name:
-            continue
-        points = history.setdefault(name, [])
-        # 同一天覆盖，避免同一天多次刷新堆叠。
-        if points and points[-1].get("ts", "")[:10] == now[:10]:
-            points[-1] = {"ts": now, "stars": r.get("stars", 0)}
-        else:
-            points.append({"ts": now, "stars": r.get("stars", 0)})
-        # 剪枝：超龄或超条数都丢弃旧点，控制体积。
-        points[:] = points[-HISTORY_MAX_POINTS:]
-
-    # 顺带清理已不在榜的 repo（避免无限膨胀），但保留有历史的以备回归。
-    current = {r.get("repo") for r in repos if r.get("repo")}
-    stale = [k for k in history if k not in current]
-    # 仅当 history 整体偏大时才清理冷数据，避免频繁丢历史。
-    if len(history) > 500:
-        for k in stale:
-            history.pop(k, None)
-
-    _save_history_atomic(history)
-    return history
-
-
-def _velocity_from_history(repo: str, history: dict) -> int | None:
-    """Stars gained since the oldest snapshot within the window.
-
-    Returns ``None`` when there's only one point (no baseline yet) so the caller
-    can fall back to the existing momentum proxy. A genuine *weekly-ish* rising
-    signal that the fragile HTML scrape can only approximate.
-    """
-    points = history.get(repo) or []
-    if len(points) < 2:
-        return None
-    baseline = points[0].get("stars", 0) or 0
-    latest = points[-1].get("stars", 0) or 0
-    return max(latest - baseline, 0)
-
-
-def _apply_velocity(repos: list[dict], history: dict) -> None:
-    """Fold star velocity into each repo's ``momentum`` (in place), if enabled.
-
-    Velocity = stars gained since the oldest snapshot. When available it replaces
-    the raw ``stars``/``stars-per-age`` proxy used during normalization — but
-    only for repos that have a baseline; others keep their existing momentum so
-    first-run (no history yet) still ranks sensibly.
-    """
-    if not settings.explore_star_history_enabled:
-        return
-    for r in repos:
-        v = _velocity_from_history(r.get("repo", ""), history)
-        if v is not None:
-            r["momentum"] = float(v)
 
 
 def _build_query(*qualifiers: str) -> str:
@@ -239,19 +161,6 @@ def _parse_rate_limit(resp: httpx.Response) -> int | None:
     except (TypeError, ValueError):
         return None
     return remaining
-
-
-def _compute_momentum(stars: int, created_at: str | None) -> float:
-    """stars / age-in-days — a proxy for upward momentum. Lower bound 1 day."""
-    if not created_at or stars <= 0:
-        return 0.0
-    try:
-        # GitHub returns ISO8601 e.g. 2020-10-01T...
-        dt = datetime.fromisoformat(created_at.replace("Z", "+00:00"))
-        age_days = max((datetime.now(timezone.utc) - dt).days, 1)
-        return stars / age_days
-    except (ValueError, TypeError):
-        return 0.0
 
 
 async def _search_repos(
@@ -289,16 +198,13 @@ async def _search_repos(
         repos.append(
             {
                 "repo": it.get("full_name", ""),
-                "stars": it.get("stargazers_count", 0) or 0,
+                "stars": it.get("stargazers_count"),
                 "language": it.get("language") or "",
                 "description": it.get("description") or "",
                 "url": it.get("html_url", ""),
                 "topics": it.get("topics", []) or [],
                 "created_at": created_at,
                 "pushed_at": it.get("pushed_at"),
-                "momentum": _compute_momentum(
-                    it.get("stargazers_count", 0) or 0, created_at
-                ),
             }
         )
     return repos, remaining
@@ -344,7 +250,7 @@ async def _fetch_via_search_api() -> tuple[dict[str, dict], int | None]:
 
 _ARTICLE_RE = re.compile(r"<article[^>]*>.*?</article>", re.S)
 _REPO_HREF_RE = re.compile(r'href="/([^"]+/[^"]+)"')
-_TOTAL_STARS_RE = re.compile(r'/stargazers"[^>]*>\s*(?:<[^>]+>\s*)*([\d,]+)\s*<')
+_TOTAL_STARS_RE = re.compile(r'/stargazers"[^>]*>\s*(?:<[^>]+>\s*)*(\d[\d,]*)\s*<')
 _PERIOD_STARS_RE = re.compile(r"(\d[\d,]*)\s*stars?\s*(today|this week)")
 # trending 页上非仓库的单段路径 href（如 /features、/collections），按段名排除。
 _NON_REPO_SEGMENTS = {
@@ -394,29 +300,17 @@ def _parse_trending_page(html: str, lang: str) -> list[dict]:
         if not repo:
             continue
 
-        total_stars = 0
+        # 缺少数字和实际零新增要分开，累计 Star 不参与填补缺失的周期增量。
         m_total = _TOTAL_STARS_RE.search(row)
-        if m_total:
-            try:
-                total_stars = int(m_total.group(1).replace(",", ""))
-            except ValueError:
-                total_stars = 0
-
-        period_stars = 0
         m_period = _PERIOD_STARS_RE.search(row)
-        if m_period:
-            try:
-                period_stars = int(m_period.group(1).replace(",", ""))
-            except ValueError:
-                period_stars = 0
+        total_stars = int(m_total[1].replace(",", "")) if m_total else None
+        period_stars = int(m_period[1].replace(",", "")) if m_period else None
 
         out.append(
             {
                 "repo": repo,
                 "stars": total_stars,
-                # 周期增量是真·rising 信号：直接作为该源的 momentum 原始值，
-                # 归一化后天然可比（榜内「今日 +800」就该压过「今日 +30」）。
-                "momentum": float(period_stars or total_stars),
+                "momentum": float(period_stars or 0),
                 "period_stars": period_stars,
                 "language": lang.capitalize(),
                 "description": "",
@@ -431,7 +325,7 @@ def _parse_trending_page(html: str, lang: str) -> list[dict]:
 
 
 def _merge_overall_entry(
-    seen: dict[str, dict], repo: str, since: str, rank: int, period_stars: int, base: dict
+    seen: dict[str, dict], repo: str, since: str, rank: int, period_stars: int | None, base: dict
 ) -> None:
     """Fold one overall-trending entry into ``seen`` (pure, unit-testable).
 
@@ -477,11 +371,8 @@ async def _fetch_trending() -> tuple[dict[str, dict], dict[str, list]]:
       entries (``repo/rank/stars/periodStars/language``) for the cache payload
       and the frontend sidebar.
     """
-    pages: list[tuple[str, str]] = []  # (since, lang) — lang "" = overall page
-    for since in TRENDING_PERIODS:
-        pages.append((since, ""))
-        for lang in TRENDING_LANGUAGES:
-            pages.append((since, lang))
+    # 总榜先于各语言页启动，语言页超时不影响已到达的榜单。
+    pages = [(since, lang) for lang in ["", *TRENDING_LANGUAGES] for since in TRENDING_PERIODS]
 
     async def _scrape_page(
         client: httpx.AsyncClient, since: str, lang: str, attempts: int = 2
@@ -523,9 +414,15 @@ async def _fetch_trending() -> tuple[dict[str, dict], dict[str, list]]:
         # 配合单页重试，整体成功率比「更快但更脆」的全并发高。
         sem = asyncio.Semaphore(3)
 
+        deadline = asyncio.get_running_loop().time() + FETCH_BUDGET
+
         async def _bounded(since: str, lang: str) -> list[dict]:
-            async with sem:
-                return await _scrape_page(client, since, lang)
+            try:
+                async with asyncio.timeout_at(deadline), sem:
+                    return await _scrape_page(client, since, lang)
+            except TimeoutError:
+                logger.warning("Trending fetch timed out (%s/%s)", since, lang)
+                return []
 
         # Fetch all pages concurrently (bounded) — each page is independent and
         # best-effort.
@@ -539,6 +436,7 @@ async def _fetch_trending() -> tuple[dict[str, dict], dict[str, list]]:
         is_overall = lang == ""
         for rank, r in enumerate(parsed, start=1):
             repo = r["repo"]
+            r["period"] = since
             if is_overall and rank <= TRENDING_LIST_SIZE:
                 # 只有总榜（lang=""）前列才是「飙升榜」本体：badge、豁免、榜单
                 # 区块都以它为准；语言榜只作覆盖补充，避免图谱被仓库淹没。
@@ -572,52 +470,18 @@ def _trending_key(since: str, rank: int) -> tuple[int, int]:
 def _assemble_cache(
     seen: dict[str, dict],
     rate_remaining: int | None,
-    history: dict | None = None,
     trending: dict[str, list] | None = None,
     prev_trending: dict[str, list] | None = None,
+    prev_meta: dict | None = None,
+    fetched_at: str | None = None,
 ) -> dict:
-    """Build the cache payload, ranking rising-fast repos first.
-
-    Two sources have incomparable raw momentum scales — Search API uses
-    ``stars / age`` (can be hundreds), the trending scrape now uses the genuine
-    per-period star delta (``period_stars``). We normalize each source to 0..1
-    independently so neither drowns the other, then floor official-list repos:
-    they are on github.com/trending by definition, so they must stay visible
-    even if their raw delta is modest. Final order is momentum desc, stars desc
-    as tiebreaker.
-
-    If ``history`` (star snapshots) is provided and ``explore_star_history_enabled``
-    is on, genuine star velocity overrides the raw momentum proxy before
-    normalization — a more truthful «rising» signal than the scrape heuristic.
-
-    ``trending`` is the rank-ordered official daily/weekly lists from the
-    scrape; it is stored verbatim (top-N) in the payload so the frontend can
-    render the real surging lists without re-deriving them.
-    """
-    repos = list(seen.values())
-
-    if history is not None:
-        _apply_velocity(repos, history)
-
-    def _norm(group: list[dict]) -> None:
-        vals = [r.get("momentum", 0.0) or 0.0 for r in group]
-        mx = max(vals) if vals else 0.0
-        if mx <= 0:
-            return
-        for r in group:
-            r["momentum"] = round((r.get("momentum", 0.0) or 0.0) / mx, 4)
-
-    search_repos = [r for r in repos if r.get("_src") == "search"]
-    scrape_repos = [r for r in repos if r.get("_src") == "scrape"]
-    _norm(search_repos)
-    _norm(scrape_repos)
-    # Official-trending repos must surface — floor them above the long tail.
-    for r in scrape_repos:
-        if r.get("trending_since") and (r.get("momentum") or 0.0) < 0.45:
-            r["momentum"] = 0.45
-
-    repos.sort(key=lambda r: (r.get("momentum", 0.0), r.get("stars", 0)), reverse=True)
-    repos = repos[:80]
+    """榜单与图谱候选分别保存。官方项目优先入图，图谱大小不影响榜单。"""
+    fetched_at = fetched_at or _now_iso()
+    repos = sorted(
+        seen.values(),
+        key=lambda r: (bool(r.get("trending_since")), r.get("momentum", 0), r.get("stars") or 0),
+        reverse=True,
+    )[:80]
 
     # Strip the internal source tag before persisting / returning.
     for r in repos:
@@ -638,15 +502,21 @@ def _assemble_cache(
     # 本期抓取为空（网络抖动/被重置）时沿用上一份好榜：对用户来说「稍旧的真实
     # 榜单」远好于「凭空消失」，下一次成功刷新会自动替换。
     merged_trending: dict[str, list] = {}
-    for period in ("daily", "weekly"):
-        new_list = (trending or {}).get(period) or []
-        if not new_list:
-            new_list = (prev_trending or {}).get(period) or []
-        merged_trending[period] = new_list[:TRENDING_LIST_SIZE]
+    metadata = {}
+    for period in TRENDING_PERIODS:
+        fresh = (trending or {}).get(period) or []
+        items = fresh or (prev_trending or {}).get(period) or []
+        merged_trending[period] = items[:TRENDING_LIST_SIZE]
+        previous = (prev_meta or {}).get(period) or {}
+        metadata[period] = {
+            "fetchedAt": fetched_at if fresh else previous.get("fetchedAt"),
+            "stale": not fresh,
+        }
 
     return {
         "schema": CACHE_SCHEMA_VERSION,
-        "fetched_at": _now_iso(),
+        "fetched_at": fetched_at,
+        "trending_meta": metadata,
         "rate_limit_remaining": rate_remaining,
         "repos": repos,
         "languages": languages,
@@ -659,7 +529,7 @@ def _merge_sources(
 ) -> dict[str, dict]:
     """Merge trending-scrape + search maps.
 
-    Search wins on metadata (richer: topics, created_at, real momentum) so
+    Search wins on metadata (richer topics and creation dates) so
     concept-linking still works for those repos — but the official-list
     identity (``trending_since/rank/stars`` + ``trending_also``) only exists on
     the scrape side and must survive the override, otherwise the graph loses
@@ -671,6 +541,8 @@ def _merge_sources(
         prev = merged.get(repo)
         if prev is not None:
             for k in (
+                "period",
+                "period_stars",
                 "trending_since",
                 "trending_rank",
                 "trending_stars",
@@ -682,98 +554,126 @@ def _merge_sources(
     return merged
 
 
-async def _refresh() -> dict | None:
-    """Fetch from Search API + daily/weekly trending scrape, merge, assemble once.
-
-    Neither source alone gives the full picture: Search API has rich metadata
-    but ranks by raw stars; the scrape is the real daily/weekly-rising list but
-    lacks metadata. Combining them surfaces fast-rising repos (with their
-    official rank + period delta) while keeping the topic/age data (search)
-    needed to join repos to concepts.
-    """
+async def _search_candidates():
     try:
-        search_seen, rate_remaining = await _fetch_via_search_api()
+        return await asyncio.wait_for(_fetch_via_search_api(), timeout=FETCH_BUDGET)
+    except Exception:
+        logger.exception("GitHub search unavailable")
+        return {}, None
 
-        scrape_seen: dict[str, dict] = {}
-        trending: dict[str, list] = {"daily": [], "weekly": []}
-        if settings.explore_github_fallback_scrape:
-            scrape_seen, trending = await _fetch_trending()
 
+async def _official_lists():
+    if settings.explore_github_fallback_scrape:
+        try:
+            return await _fetch_trending()
+        except Exception:
+            logger.exception("GitHub Trending unavailable")
+    return {}, {}
+
+
+async def _refresh() -> dict | None:
+    """独立请求搜索和榜单。只对本次成功取得的数据采样，之后才补上旧榜。"""
+    try:
+        (search_seen, rate_remaining), (scrape_seen, trending) = await asyncio.gather(
+            _search_candidates(), _official_lists()
+        )
         merged = _merge_sources(search_seen, scrape_seen)
         if not merged:
             logger.warning("GitHub fetch returned no data; keeping old cache if any")
             return None
 
-        # Star 历史：velocity 需在归一化前覆盖 momentum，故先加载、传入 assembly；
-        # 落库后再用本次快照更新历史，供下一次刷新计算增量。
-        history = _load_history() if settings.explore_star_history_enabled else None
-        # 上一份缓存中的好榜：本次 trending 抓取为空（网络抖动）时兜底沿用。
-        prev_cache = _load_cache()
+        fetched_at = _now_iso()
+        now = datetime.fromisoformat(fetched_at).timestamp()
+        repos = list(merged.values())
+        history = None
+        if settings.explore_star_history_enabled:
+            history = trend_history.observe(_load_history(), repos, trending, now)
+        else:
+            trend_history.score(repos, {}, now)
+
+        previous = _load_cache() or {}
         data = _assemble_cache(
-            merged,
-            rate_remaining,
-            history=history,
-            trending=trending,
-            prev_trending=(prev_cache or {}).get("trending"),
+            merged, rate_remaining, trending=trending, fetched_at=fetched_at,
+            prev_trending=previous.get("trending"), prev_meta=previous.get("trending_meta"),
         )
         _save_cache_atomic(data)
-        if settings.explore_star_history_enabled:
-            _update_history(data["repos"])
+        if history is not None:
+            try:
+                _save_history_atomic(history)
+            except OSError:
+                logger.exception("GitHub history could not be saved")
         logger.info(
-            "GitHub explore cache refreshed: %d repos (search=%d, trending=%d), "
-            "daily list=%d, weekly list=%d",
-            len(data["repos"]),
-            len(search_seen),
-            len(scrape_seen),
-            len(data["trending"]["daily"]),
-            len(data["trending"]["weekly"]),
+            "GitHub explore refreshed: %d repos, daily=%d, weekly=%d",
+            len(data["repos"]), len(trending.get("daily", [])), len(trending.get("weekly", [])),
         )
         return data
-    except Exception as e:
-        # Never propagate — constellation must degrade gracefully.
-        logger.exception("GitHub trending refresh failed: %s", e)
+    except Exception:
+        logger.exception("GitHub trending refresh failed")
         return None
+
+
+def _expired(value) -> bool:
+    if not isinstance(value, str):
+        return True
+    try:
+        fetched = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        age = (datetime.now(timezone.utc) - fetched).total_seconds()
+    except (ValueError, TypeError):
+        return True
+    return age > settings.explore_cache_ttl or age < -60
 
 
 def _is_stale(cache: dict | None, force: bool) -> bool:
-    if force or not cache:
-        return True
-    # schema 不匹配 = 旧代码写入的缓存，缺当前结构的新字段 → 立即重抓。
-    if cache.get("schema") != CACHE_SCHEMA_VERSION:
-        return True
-    fetched = cache.get("fetched_at")
-    if not fetched:
-        return True
-    try:
-        dt = datetime.fromisoformat(fetched.replace("Z", "+00:00"))
-    except (ValueError, TypeError):
-        return True
-    age = (datetime.now(timezone.utc) - dt).total_seconds()
-    return age > settings.explore_cache_ttl
+    return (force or not cache or cache.get("schema") != CACHE_SCHEMA_VERSION
+            or _expired(cache.get("fetched_at")))
+
+
+def trend_boards(cache: dict | None) -> dict:
+    """按请求计算每张榜的时效，避免图谱缓存延长榜单寿命。旧缓存没有分榜时间。"""
+    cache = cache or {}
+    boards = {}
+    for period in TRENDING_PERIODS:
+        meta = (cache.get("trending_meta") or {}).get(period) or {}
+        stamp = meta.get("fetchedAt")
+        items = (cache.get("trending") or {}).get(period) or []
+        boards[period] = {
+            "items": items[:TRENDING_LIST_SIZE],
+            "fetchedAt": stamp,
+            "stale": _failed or not items or bool(meta.get("stale")) or _expired(stamp),
+        }
+    return boards
+
+
+async def refresh_if_needed(force: bool = False) -> dict | None:
+    """启动、定时任务、过期后的后台任务和手动同步共享同一把锁。"""
+    global _last_attempt, _failed
+    if not settings.explore_github_enabled:
+        return None
+    async with _refresh_lock:
+        cache = _load_cache()
+        if _last_attempt is not None and time.monotonic() - _last_attempt < RETRY_SECONDS:
+            return cache
+        partial = settings.explore_github_fallback_scrape and any(
+            board["stale"] for board in trend_boards(cache).values()
+        )
+        if not partial and not _is_stale(cache, force):
+            return cache
+        fresh = await _refresh()
+        _last_attempt = time.monotonic()
+        _failed = fresh is None
+        return fresh or cache
 
 
 async def get_github_data(force: bool = False) -> dict | None:
-    """Public entry. Lazy TTL refresh guarded by a module-level lock.
-
-    - Cache fresh (or GitHub disabled): return immediately.
-    - Stale: refresh in this call (callers using BackgroundTasks should pass
-      force=False; the first stale request triggers refresh).
-    """
+    """普通请求直接读取原子替换的文件，网络请求由后台执行。"""
     if not settings.explore_github_enabled:
         return None
-
-    async with _refresh_lock:
-        cache = _load_cache()
-        if _is_stale(cache, force):
-            fresh = await _refresh()
-            if fresh:
-                return fresh
-        return cache
+    return await refresh_if_needed(True) if force else _load_cache()
 
 
 async def preheat() -> None:
     """Called from lifespan startup. Swallows all errors."""
     try:
-        await get_github_data(force=False)
+        await refresh_if_needed()
     except Exception as e:  # noqa: BLE001 — startup must not crash
         logger.warning("GitHub explore preheat failed: %s", e)

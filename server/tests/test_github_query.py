@@ -27,12 +27,13 @@ def test_build_query_drops_empty_qualifiers():
 # ---------------------------------------------------------------------------
 # Momentum & rate-limit helpers
 # ---------------------------------------------------------------------------
-def test_compute_momentum_handles_bad_input():
-    assert ghs._compute_momentum(0, "2020-01-01") == 0.0
-    assert ghs._compute_momentum(100, None) == 0.0
-    assert ghs._compute_momentum(100, "not-a-date") == 0.0
-    # GitHub returns full ISO8601 with timezone
-    assert ghs._compute_momentum(100, "2020-01-01T00:00:00Z") > 0
+def test_no_window_baseline_does_not_turn_cumulative_stars_into_growth():
+    from app.services.trend_history import score
+
+    repos = [{"repo": "org/project", "stars": 50000, "created_at": stamp}
+             for stamp in (None, "invalid", "2020-01-01T00:00:00Z")]
+    score(repos, {}, datetime.now(timezone.utc).timestamp())
+    assert [r["momentum"] for r in repos] == [0.0] * 3
 
 
 def test_parse_rate_limit():
@@ -92,9 +93,9 @@ async def test_get_data_uses_fresh_cache_without_refresh(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# _assemble_cache — 官方飙升榜区块 + 榜单仓库动量托底
+# _assemble_cache — 榜单与热度单独处理
 # ---------------------------------------------------------------------------
-def test_assemble_cache_carries_trending_block_and_floors_official_repos():
+def test_assemble_cache_keeps_official_repos_without_artificial_momentum():
     seen = {
         "search/old": {"repo": "search/old", "stars": 50000, "momentum": 999.0, "_src": "search"},
         "rising/a": {
@@ -110,6 +111,9 @@ def test_assemble_cache_carries_trending_block_and_floors_official_repos():
         "daily": [{"repo": "rising/a", "rank": 1, "stars": 900, "periodStars": 812, "language": ""}],
         "weekly": [{"repo": "rising/b", "rank": 9, "stars": 30, "periodStars": 12, "language": ""}],
     }
+    for i in range(100):
+        seen[str(i)] = {"repo": f"org/{i}", "stars": 80000, "momentum": 1.0}
+    ghs.trend_history.score(list(seen.values()), {}, datetime.now(timezone.utc).timestamp())
     out = ghs._assemble_cache(seen, 42, trending=trending)
 
     assert out["schema"] == ghs.CACHE_SCHEMA_VERSION
@@ -118,10 +122,9 @@ def test_assemble_cache_carries_trending_block_and_floors_official_repos():
     assert out["trending"]["weekly"][0]["periodStars"] == 12
 
     repos = {r["repo"]: r for r in out["repos"]}
-    # search 源归一化后动量 1.0；官方榜仓库托底 ≥0.45 保持可见
-    assert repos["search/old"]["momentum"] == 1.0
-    assert repos["rising/a"]["momentum"] >= 0.45
-    assert repos["rising/b"]["momentum"] >= 0.45
+    assert len(repos) == 80
+    assert repos["rising/a"]["momentum"] == 1
+    assert 0 < repos["rising/b"]["momentum"] < 0.45
     # 榜单身份字段随 repo 落缓存（图谱融合靠它识别官方飙升仓库）
     assert repos["rising/b"]["trending_rank"] == 9
     assert "_src" not in repos["rising/b"]

@@ -417,7 +417,7 @@ export default function NodePanel({ node, view, neighbors, getNode, onSelectNode
                 <Flame size={12} />
                 <span>
                   GitHub {t.since === 'daily' ? '日榜' : '周榜'} #{t.rank}
-                  {t.periodStars
+                  {Number.isInteger(t.periodStars)
                     ? ` · ${t.since === 'daily' ? '今日' : '本周'} +${t.periodStars.toLocaleString('en-US')} stars`
                     : ''}
                 </span>

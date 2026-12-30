@@ -38,13 +38,9 @@
   color: var(--text-tertiary);
 }
 
-/* GitHub 取数失败降级横幅：顶部居中浮层，柔和提示 */
+/* 状态提示独占一行，避免盖住图谱或榜单。 */
 .constellation-banner {
-  position: absolute;
-  top: var(--space-2);
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 5;
+  align-self: center;
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;

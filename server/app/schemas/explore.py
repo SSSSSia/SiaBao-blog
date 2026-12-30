@@ -22,7 +22,7 @@ class ExploreNodeTrending(BaseModel):
 
     since: str = "daily"  # daily | weekly
     rank: int = 0
-    periodStars: int = 0  # 榜单页标注的周期新增 stars
+    periodStars: Optional[int] = None  # 缺失时不能推算为零
 
 
 class ExploreNodeGithub(BaseModel):

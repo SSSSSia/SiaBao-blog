@@ -191,65 +191,7 @@ def test_trending_key_daily_beats_weekly_lower_rank_wins():
     assert ghs._trending_key("weekly", 3) < ghs._trending_key("weekly", 5)
 
 
-# ---------------------------------------------------------------------------
-# C3 — star velocity from history snapshots
-# ---------------------------------------------------------------------------
-def test_velocity_none_without_baseline():
-    from app.services import github_trending_service as ghs
-
-    history = {"owner/repo": [{"ts": "2026-06-20", "stars": 100}]}
-    # 只有一个点，没有基线
-    assert ghs._velocity_from_history("owner/repo", history) is None
-    assert ghs._velocity_from_history("missing", history) is None
-
-
-def test_velocity_computes_gain():
-    from app.services import github_trending_service as ghs
-
-    history = {
-        "owner/repo": [
-            {"ts": "2026-06-13", "stars": 100},
-            {"ts": "2026-06-20", "stars": 250},
-        ]
-    }
-    assert ghs._velocity_from_history("owner/repo", history) == 150
-
-
-def test_velocity_floored_at_zero():
-    from app.services import github_trending_service as ghs
-
-    # stars 下降（数据回退/修正）不应产生负动量
-    history = {
-        "owner/repo": [
-            {"ts": "2026-06-13", "stars": 300},
-            {"ts": "2026-06-20", "stars": 250},
-        ]
-    }
-    assert ghs._velocity_from_history("owner/repo", history) == 0
-
-
-def test_apply_velocity_respects_disabled_flag(monkeypatch):
-    from app.services import github_trending_service as ghs
-
-    monkeypatch.setattr(ghs.settings, "explore_star_history_enabled", False)
-    repos = [{"repo": "a/b", "momentum": 99.0}]
-    ghs._apply_velocity(repos, {"a/b": [{"ts": "x", "stars": 1}, {"ts": "y", "stars": 5}]})
-    # 关闭时 momentum 不被覆盖
-    assert repos[0]["momentum"] == 99.0
-
-
-def test_apply_velocity_overrides_when_enabled(monkeypatch):
-    from app.services import github_trending_service as ghs
-
-    monkeypatch.setattr(ghs.settings, "explore_star_history_enabled", True)
-    repos = [{"repo": "a/b", "momentum": 99.0}]
-    history = {"a/b": [{"ts": "x", "stars": 10}, {"ts": "y", "stars": 60}]}
-    ghs._apply_velocity(repos, history)
-    assert repos[0]["momentum"] == 50.0
-    # 没有基线的 repo 保持原值
-    repos2 = [{"repo": "c/d", "momentum": 7.0}]
-    ghs._apply_velocity(repos2, history)
-    assert repos2[0]["momentum"] == 7.0
+# 24 小时和 7 天的真实采样、迁移与冷启动回退见 test_trend_history.py。
 
 
 # ---------------------------------------------------------------------------

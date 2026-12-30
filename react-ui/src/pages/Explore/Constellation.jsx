@@ -224,7 +224,11 @@ export default function Constellation({ view = 'mine' }) {
               {trends
                 ? <>{meta.nodeCount} 节点 · {meta.edgeCount} 连线</>
                 : <>{meta.articleCount} 篇文章 · {meta.nodeCount - meta.articleCount} 个概念</>}
-              {meta.builtAt && <> · 更新 {formatRelativeTime(meta.builtAt)}</>}
+              {trends && meta.githubLastFetch && (
+                <time dateTime={meta.githubLastFetch} title={new Date(meta.githubLastFetch).toLocaleString('zh-CN')}>
+                  {' · GitHub 采集于' + formatRelativeTime(meta.githubLastFetch)}
+                </time>
+              )}
               {meta.githubEnabled === false && ' · GitHub 已关闭'}
             </span>
           )}
@@ -266,7 +270,7 @@ export default function Constellation({ view = 'mine' }) {
             onClick={() => refresh(true)}
             disabled={loading}
             aria-label='同步 GitHub 趋势'
-            title='同步 GitHub 趋势（可能需要数十秒）'
+            title='同步 GitHub 趋势，5 分钟内重复请求会复用同一次抓取'
           >
             <Github size={15} className={refreshingForce ? 'constellation-spin' : ''} />
             <span className='constellation-refresh-text'>
@@ -286,6 +290,15 @@ export default function Constellation({ view = 'mine' }) {
           </button>
         </div>
       </div>
+
+      {trends && meta?.githubEnabled && !loading && !error && (!meta.githubHealthy || meta.githubStale) && (
+        <div className={'constellation-banner' + (meta.githubHealthy ? ' constellation-banner--warn' : '')} role='status'>
+          <AlertCircle size={14} />
+          <span>{meta.githubHealthy
+            ? 'GitHub 数据已过期，暂时显示上次采集的结果'
+            : '暂未获取到 GitHub 数据，当前显示站内文章和技术概念'}</span>
+        </div>
+      )}
 
       <div
         className='constellation-stage'
@@ -332,29 +345,15 @@ export default function Constellation({ view = 'mine' }) {
           onMouseMove={handleMouseMove}
         />
 
-        {/* GitHub 取数失败降级提示：开关开启但无仓库数据时，柔和提示而非静默缺数据 */}
-        {trends && meta && meta.githubEnabled && !meta.githubHealthy && !loading && !error && (
-          <div className='constellation-banner' role='status'>
-            <AlertCircle size={14} />
-            <span>GitHub Trending 暂不可用，当前仅展示策展 + 博客内容</span>
-          </div>
-        )}
-
-        {/* GitHub 数据陈旧提示：有数据但 fetched_at 已超阈值（刷新持续失败、回退旧缓存） */}
-        {trends && meta && meta.githubHealthy && meta.githubStale && !loading && !error && (
-          <div className='constellation-banner constellation-banner--warn' role='status'>
-            <AlertCircle size={14} />
-            <span>GitHub 数据已过期，正在后台重试</span>
-          </div>
-        )}
-
         {/* 悬停浮层（仅 hover 设备） */}
         {showHoverTip && (
           <HoverTooltip node={hoveredNode} x={tipPos.x} y={tipPos.y} />
         )}
 
         {/* 上升榜侧栏 */}
-        {trends && <TrendingSidebar nodes={allNodes} flyToNode={flyToNode} />}
+        {trends && meta && meta.githubEnabled !== false && (
+          <TrendingSidebar nodes={allNodes} trends={meta.trends} flyToNode={flyToNode} />
+        )}
 
         {/* 分类图例 */}
         <CategoryLegend

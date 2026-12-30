@@ -17,7 +17,7 @@ export const exploreApi = {
    * 获取知识星图融合图数据
    * @param {Object} [opts]
    * @param {boolean} [opts.force=false] - 强制同步刷新 GitHub 缓存
-   * @returns {Promise<{ graph, fetched_at, github_enabled }>}
+   * @returns {Promise<{ graph, trends, fetched_at, github_enabled }>}
    */
   getGraph: (opts = {}) => {
     const params = opts.force ? { force: true } : {};
