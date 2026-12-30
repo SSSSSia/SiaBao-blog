@@ -91,6 +91,32 @@ it('从 URL 读取页码与排序，切视图保留页码，改排序、每页�
   expect(articleApi.getList).toHaveBeenCalledTimes(1)
 })
 
+it('切换显示方式时列表按方向滑入，快速切换取消上次动画，减少动态效果时直接切换', async () => {
+  const router = openList('/articles?view=compact&page=2')
+  const results = (await screen.findByText('笔记 6')).closest('.archive-results')
+  const cancel = vi.fn()
+  results.animate = vi.fn(() => ({ cancel }))
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  const views = within(screen.getByRole('group', { name: '显示方式' }))
+  const mode = name => views.getByRole('button', { name })
+
+  fireEvent.click(mode('紧凑'))
+  expect(results.animate).not.toHaveBeenCalled()
+  fireEvent.click(mode('时间轴'))
+  expect(mode('时间轴')).toHaveAttribute('aria-pressed', 'true')
+  expect(results.animate.mock.calls[0][0][0].transform).toMatch(/^translateX\(\d+px\)$/)
+  fireEvent.click(mode('卡片'))
+  expect(cancel).toHaveBeenCalledTimes(1)
+  expect(results.animate.mock.calls[1][0][0].transform).toMatch(/^translateX\(-\d+px\)$/)
+  expect(params(router)).toEqual({ page: '2' })
+
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  await act(() => router.navigate(-1))
+  expect(mode('时间轴')).toHaveAttribute('aria-pressed', 'true')
+  expect(results.animate).toHaveBeenCalledTimes(2)
+  expect(articleApi.getList).toHaveBeenCalledTimes(1)
+})
+
 it('时间轴按年月倒序分组，兼容 page_size，并将超出范围的页码替换为有效值', async () => {
   const router = openList('/articles?view=timeline&page_size=10&page=77')
   await screen.findByRole('heading', { name: '2026 年 3 月' })

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Bookmark, CalendarDays, Clock3, FileText, FolderOpen, List, PanelsTopLeft, Search, SlidersHorizontal, X } from 'lucide-react'
 import Header from '../../components/layout/Header'
@@ -77,14 +77,30 @@ function FilterDrawer({ source, selection, onApply, onClose }) {
   )
 }
 
-function Results({ articles, view, query, selection, onFilter }) {
+function Results({ articles, viewIndex, query, selection, onFilter }) {
+  const view = VIEWS[viewIndex][0]
+  const results = useRef(null)
+  const previous = useRef(viewIndex)
+  useLayoutEffect(() => {
+    const direction = Math.sign(viewIndex - previous.current)
+    previous.current = viewIndex
+    if (!direction || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+
+    // 只对视图切换做短距离滑入，首次打开、筛选和翻页保持原位。
+    const slide = results.current.animate?.([
+      { transform: 'translateX(' + direction * 12 + 'px)', opacity: .72 },
+      { transform: 'translateX(0)', opacity: 1 },
+    ], { duration: 220, easing: 'cubic-bezier(.22, .8, .25, 1)' })
+    return () => slide?.cancel()
+  }, [viewIndex])
+
   const card = item => (
     <ArticleCard key={item.id} article={item} query={query} selection={selection} onFilter={onFilter}
       to={query ? articleMatchPath(item) : undefined}
       onClick={query ? () => rememberSearch(query) : undefined} />
   )
   const className = 'archive-results archive-' + view + (query ? ' archive-matches' : '')
-  if (view !== 'timeline') return <div className={className}>{articles.map(card)}</div>
+  if (view !== 'timeline') return <div ref={results} className={className}>{articles.map(card)}</div>
   const groups = new Map()
   for (const article of articles) {
     const month = monthLabel(article)
@@ -92,7 +108,7 @@ function Results({ articles, view, query, selection, onFilter }) {
     groups.get(month).push(article)
   }
   return (
-    <div className={className}>
+    <div ref={results} className={className}>
       {[...groups].map(([month, items]) => (
         <section key={month}>
           <h2 className="archive-month">{month}</h2>
@@ -111,7 +127,8 @@ export default function ArticleList({ searchPage = false }) {
   const category = params.get('category') || null
   const tag = params.get('tag') || null
   const sort = ['popular', 'liked'].includes(params.get('sort')) ? params.get('sort') : 'latest'
-  const view = VIEWS.find(([value]) => value === params.get('view'))?.[0] || 'card'
+  const viewIndex = Math.max(0, VIEWS.findIndex(([value]) => value === params.get('view')))
+  const view = VIEWS[viewIndex][0]
   const library = LIBRARIES.find(([value]) => value === params.get('library'))
   const libraryIds = library && (library[0] === 'favorites' ? favorites : readLater)
   const size = Number(params.get('pageSize') ?? params.get('page_size'))
@@ -181,7 +198,8 @@ export default function ArticleList({ searchPage = false }) {
           }} />
 
           <div className="archive-tools">
-            <div role="group" aria-label="显示方式" className="archive-views">
+            <div role="group" aria-label="显示方式" className="archive-views"
+              style={{ '--view-index': viewIndex, '--view-count': VIEWS.length }}>
               {VIEWS.map(([key, label, icon]) => (
                 <button key={key} type="button" aria-pressed={key === view}
                   onClick={() => update({ view: key === 'card' ? null : key })}>
@@ -237,7 +255,7 @@ export default function ArticleList({ searchPage = false }) {
             </div>
           ) : (
             <>
-              <Results articles={visible} view={view} query={query} selection={selection} onFilter={applyFilters} />
+              <Results articles={visible} viewIndex={viewIndex} query={query} selection={selection} onFilter={applyFilters} />
               <Pagination currentPage={page} totalPages={pages} maxVisiblePages={5} onPageChange={next => {
                 resetPosition()
                 update({ page: next === 1 ? null : next })
