@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import subprocess
@@ -10,33 +11,20 @@ import sys
 import tempfile
 import time
 from collections import Counter
+from contextlib import contextmanager
 from datetime import datetime, timezone
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
-CONTENT = ("server/data", "server/public")
-FILES = {"index.json", "site_config.json", "comments_index.json", "series.json", "likes.json", "views.json"}
-FOLDERS = {"posts", "comments", "revisions", "history", "media-trash", "uploads"}
+# 宿主机只安装了 Python 和 Git，直接按脚本路径加载共享模块，不导入应用。
+_spec = importlib.util.spec_from_file_location(
+    "backup_scope", Path(__file__).resolve().parents[1] / "server/app/services/backup_scope.py"
+)
+_scope = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_scope)
+CONTENT, FILES, FOLDERS = _scope.CONTENT, _scope.FILES, _scope.FOLDERS
+Problem, allowed, read_content = _scope.Problem, _scope.allowed, _scope.read_content
+require_strings, check_time, check_metadata = _scope.require_strings, _scope.check_time, _scope.check_metadata
 ATTEMPTS = 3
-
-
-class Problem(Exception):
-    """只向输出和状态文件写入稳定的错误码。"""
-
-
-def allowed(name):
-    path = PurePosixPath(name)
-    parts = path.parts
-    if len(parts) < 3 or parts[0] != "server" or "\\" in name or ":" in name:
-        return False
-    if any(p.startswith(".") or p in {"..", "node_modules"} for p in parts):
-        return False
-    if path.suffix.lower() in {".tmp", ".bak", ".pem", ".key", ".p12", ".env", ".part", ".lock"}:
-        return False
-    if parts[1] == "public":
-        return True
-    return parts[1] == "data" and (
-        (len(parts) == 3 and parts[2] in FILES) or (len(parts) >= 4 and parts[2] in FOLDERS)
-    )
 
 
 def git(root, *args, reason="git", timeout=60):
@@ -54,79 +42,6 @@ def git(root, *args, reason="git", timeout=60):
 
 def names(root, *args):
     return {item for item in git(root, *args).split("\0") if item}
-
-
-def require_strings(row, *fields):
-    if not isinstance(row, dict) or any(not isinstance(row.get(field), str) for field in fields):
-        raise Problem("content")
-
-
-def check_time(value):
-    # 生产主机可能使用早于 3.11 的 Python，需要兼容 UTC 尾缀。
-    if not isinstance(value, str):
-        raise Problem("content")
-    datetime.fromisoformat(value.replace("Z", "+00:00"))
-
-
-def check_metadata(path, value):
-    """在没有 FastAPI 依赖的主机上核对读取文章、版本和专栏所必需的字段。"""
-    if len(path.parts) == 2 and path.parent.name == "history":
-        if not isinstance(value, list):
-            raise Problem("content")
-        for row in value:
-            require_strings(row, "id", "title", "kind", "content")
-            check_time(row.get("saved_at"))
-    elif len(path.parts) == 2 and path.parent.name == "revisions":
-        require_strings(value, "revision_id", "title", "content")
-        check_time(value.get("base_updated_at"))
-    elif path.as_posix() == "series.json":
-        require_strings(value, "version")
-        if not value["version"] or not isinstance(value.get("series"), list):
-            raise Problem("content")
-        for row in value["series"]:
-            require_strings(row, "title", "slug")
-            ids = row.get("article_ids")
-            if not isinstance(ids, list) or not all(isinstance(key, str) for key in ids):
-                raise Problem("content")
-    elif len(path.parts) == 1 and path.name in FILES and not isinstance(value, dict):
-        raise Problem("content")
-
-
-def read_content(root):
-    data = root / "server/data"
-    if not (data / "index.json").is_file() or not (root / "server/public").is_dir():
-        raise Problem("content")
-    files = set()
-    try:
-        for directory in CONTENT:
-            base = root / directory
-            if base.is_symlink() or base.parent.is_symlink():
-                raise Problem("scope")
-            for file in base.rglob("*"):
-                name = file.relative_to(root).as_posix()
-                if file.is_symlink():
-                    raise Problem("scope")
-                if not allowed(name) or not file.is_file():
-                    continue
-                files.add(name)
-                if name.startswith("server/data/") and file.suffix == ".json":
-                    check_metadata(file.relative_to(data), json.loads(file.read_text("utf-8-sig")))
-        index = json.loads((data / "index.json").read_text("utf-8-sig"))
-        posts = {p.stem for p in (data / "posts").glob("*.md") if p.is_file()}
-        if not isinstance(index, dict) or set(index) != posts:
-            raise Problem("content")
-        for key, row in index.items():
-            require_strings(row, "id", "title", "slug")
-            if (row["id"] != key or not row["slug"] or not row["title"]
-                    or row.get("status", "draft") not in ("draft", "published")):
-                raise Problem("content")
-            check_time(row.get("created_at"))
-            check_time(row.get("updated_at"))
-            if row.get("published_at") is not None:
-                check_time(row["published_at"])
-    except (ValueError, OSError) as exc:
-        raise Problem("content") from exc
-    return files
 
 
 def current_time():
@@ -288,6 +203,20 @@ def backup(root, branch, status, upload):
     return 0 if state["state"] == "verified" else 1
 
 
+@contextmanager
+def backup_lock(status):
+    """部署核验、已有任务和仪表盘请求共用同一把非阻塞锁。"""
+    status.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with status.with_suffix(".lock").open("ab") as handle:
+        if os.name == "posix":
+            import fcntl
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as exc:
+                raise Problem("busy") from exc
+        yield
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=["backup", "verify", "restore"])
@@ -304,15 +233,7 @@ def main():
     status = args.state.resolve()
     if root == status.parent or root in status.parents:
         raise Problem("state")
-    status.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    # 生产主机的部署核验与既有备份任务共用锁，避免覆盖正在生成的回执。
-    with status.with_suffix(".lock").open("ab") as handle:
-        if os.name == "posix":
-            import fcntl
-            try:
-                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError as exc:
-                raise Problem("busy") from exc
+    with backup_lock(status):
         return backup(root, args.branch, status, args.mode == "backup")
 
 

@@ -1,0 +1,13 @@
+[Unit]
+Description=SiaBao local content backup socket
+
+[Socket]
+ListenStream=/root/blog/.siabao-ops/backup.sock
+SocketMode=0600
+DirectoryMode=0700
+Accept=yes
+MaxConnections=4
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

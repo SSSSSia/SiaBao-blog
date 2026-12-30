@@ -1,6 +1,7 @@
-import { useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useState } from 'react'
 import { CheckCircle2, ChevronDown, CircleAlert, CircleHelp, RotateCw, TriangleAlert } from 'lucide-react'
 import { statisticsApi } from '../../api/statistics'
+import BackupActions from './BackupActions'
 import './OperationsPanel.css'
 
 const labels = {
@@ -25,6 +26,7 @@ export default function OperationsPanel() {
   const id = useId()
   const [open, setOpen] = useState(false)
   const [revision, update] = useState(0)
+  const recheck = useCallback(() => update(n => n + 1), [])
   const [result, setResult] = useState(null)
   const busy = result?.revision !== revision
   const report = result?.report
@@ -56,7 +58,7 @@ export default function OperationsPanel() {
       </button> : busy ? <span role="status">正在检查站点运行状态…</span>
         : <span role="alert">暂时无法获取运行状态</span>}
       {report && <time dateTime={report.checked_at}>{time.format(new Date(report.checked_at))} 检查</time>}
-      <button type="button" className="ops-recheck" disabled={busy} onClick={() => update(n => n + 1)}>
+      <button type="button" className="ops-recheck" disabled={busy} onClick={recheck}>
         <RotateCw size={14} aria-hidden="true" />{busy ? '检查中' : '重新检查'}
       </button>
     </div>
@@ -64,7 +66,11 @@ export default function OperationsPanel() {
       <ul className="ops-list">
         {report.checks.map(row => <li key={row.key}>
           <StatusIcon state={row.state} />
-          <div><strong>{name(row.key)}</strong><p>{row.detail}</p></div>
+          <div>
+            <strong>{name(row.key)}</strong>
+            <p>{row.detail}</p>
+            {row.key === 'backup' && <BackupActions open={open} revision={revision} onSettled={recheck} />}
+          </div>
         </li>)}
       </ul>
       <p className="ops-note">服务器每 15 分钟检查一次，时间为北京时间。备份状态来自最近一次任务或发布核验，重新检查只读取回执。</p>

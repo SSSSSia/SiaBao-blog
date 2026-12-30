@@ -90,6 +90,7 @@ jobs:
           SIABAO_CONTAINER_DRILL: "1"
         run: |
           bash -n ops/activate.sh
+          bash -n ops/install_backup_socket.sh
           python -m pytest -q -s server/tests/test_release.py::test_bad_health_restores_running_images_commit_and_assets_then_can_redeploy
 
       # ===== 2. 通过同一条 SSH 通道发送已测试的提交与对应的前端产物 =====
@@ -155,7 +156,9 @@ jobs:
             # 从校验通过的提交提取脚本。切换工作树或回滚后仍能继续执行。
             git show "$expected:ops/activate.sh" > "$stage/activate.sh"
             bash "$stage/activate.sh" "$expected" "$token"
-            # 发布只核验已有远端，内容推送仍归既有备份任务负责。
+            # 仅配置手动入口并探测，不发起任何备份。
+            bash ops/install_backup_socket.sh
+            # 发布只核验已有远端，内容推送仅由管理员确认或既有任务触发。
             if ! python3 ops/content_backup.py verify /root/blog/sia-blog-content; then
               echo "Content backup needs attention. See the admin dashboard."
             fi

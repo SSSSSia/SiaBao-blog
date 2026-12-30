@@ -11,9 +11,11 @@ from fastapi.staticfiles import StaticFiles
 from app.api import (
     articles,
     auth,
+    backup_download,
     comments,
     explore,
     health,
+    manual_backup,
     publication,
     series,
     site_config,
@@ -107,6 +109,8 @@ app.add_middleware(
 # Include routers
 app.include_router(publication.router)
 app.include_router(health.router)
+app.include_router(manual_backup.router)
+app.include_router(backup_download.router)
 app.include_router(auth.router, prefix="/api")
 app.include_router(articles.router, prefix="/api")
 app.include_router(series.router, prefix="/api")

@@ -1,0 +1,17 @@
+[Unit]
+Description=SiaBao single content backup request
+
+[Service]
+Type=simple
+User=root
+Environment=HOME=/root
+ExecStart=/usr/bin/python3 -B @APP_ROOT@/ops/backup_request.py
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+UMask=0077
+RuntimeMaxSec=30min
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/root/blog/sia-blog-content /root/blog/.siabao-ops

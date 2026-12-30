@@ -1,9 +1,13 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { statisticsApi } from '../../api/statistics'
+import { backupApi } from '../../api/backup'
 import OperationsPanel from './OperationsPanel'
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.useRealTimers()
+})
 
 const snapshot = {
   checked_at: '2026-12-29T16:50:00Z',
@@ -16,6 +20,7 @@ const snapshot = {
 }
 
 it('异常可展开查看，再次核验后展示已恢复的项目', async () => {
+  vi.spyOn(backupApi, 'status').mockResolvedValue({ configured: true, state: 'idle' })
   const get = vi.spyOn(statisticsApi, 'getOperations').mockResolvedValueOnce(snapshot)
     .mockResolvedValueOnce({ ...snapshot, recovered: ['disk', 'backup'], checks: snapshot.checks.map(
       row => ({ ...row, state: 'ok', detail: '已核验' })) })
@@ -30,6 +35,28 @@ it('异常可展开查看，再次核验后展示已恢复的项目', async () =
   expect(await screen.findByText(/运行正常/)).toBeVisible()
   expect(screen.getByText(/已恢复/)).toHaveTextContent('内容备份')
   expect(get.mock.calls).toEqual([[false], [true]])
+})
+
+it('备份完成后重新读取站点状态，收起时仍跟进任务，重新检查不会发起备份', async () => {
+  const get = vi.spyOn(statisticsApi, 'getOperations').mockResolvedValueOnce(snapshot)
+    .mockResolvedValue({ ...snapshot, checks: snapshot.checks.map(row => ({ ...row, state: 'ok', detail: '已核验' })) })
+  const read = vi.spyOn(backupApi, 'status')
+    .mockResolvedValueOnce({ configured: true, state: 'running', detail: '正在备份到远端' })
+    .mockResolvedValue({ configured: true, state: 'verified', detail: '备份已通过核验' })
+  const start = vi.spyOn(backupApi, 'start')
+  render(<OperationsPanel />)
+  const toggle = await screen.findByRole('button', { name: /2 项需关注/ })
+  expect(read).not.toHaveBeenCalled()
+  vi.useFakeTimers()
+  await act(async () => { fireEvent.click(toggle) })
+  expect(screen.getByRole('button', { name: /备份中/ })).toBeDisabled()
+  await act(async () => { fireEvent.click(toggle) })
+  await act(async () => { await vi.advanceTimersByTimeAsync(4200) })
+  expect(screen.getByText('站点运行正常')).toBeVisible()
+  expect(get.mock.calls).toEqual([[false], [true]])
+  expect(start).not.toHaveBeenCalled()
+  await act(async () => { await vi.advanceTimersByTimeAsync(12000) })
+  expect(read).toHaveBeenCalledTimes(2)
 })
 
 it('加载失败和缺少回执不显示正常，可手动重新检查', async () => {

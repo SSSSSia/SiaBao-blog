@@ -3,6 +3,7 @@ import base64
 import json
 import os
 import runpy
+import socket
 import subprocess
 import sys
 import time
@@ -90,6 +91,45 @@ def setup(tmp_path):
         assert "DO_NOT_COPY" not in (result.stderr + result.stdout)
         return json.loads(status.read_text("utf-8"))
     return repo, remote, perform
+
+
+def test_local_socket_limits_requests_and_verifies_manual_backup(setup, tmp_path, monkeypatch):
+    """和生产入口使用相同的字节协议，只向本机临时裸仓库提交。"""
+    repo, remote, perform = setup
+    monkeypatch.syspath_prepend(str(SCRIPT.parent))
+    import backup_request as bridge
+
+    state = tmp_path / "monitor/backup.json"
+    job = state.with_name("manual.json")
+    monkeypatch.setattr(bridge, "REPO", repo)
+    monkeypatch.setattr(bridge, "STATUS", state)
+
+    def request(payload):
+        client, server = socket.socketpair()
+        with client, server:
+            client.settimeout(2)
+            client.sendall(payload)
+            bridge.handle(server)
+            return client.recv(128)
+
+    before = git(remote, "rev-parse", "main")
+    assert request(b"ping\n") == b"ready\n"
+    assert request(b"backup /tmp\n") == b"invalid\n"
+    if os.name == "posix":
+        with bridge.content.backup_lock(state):
+            assert request(b"backup\n") == b"busy\n"
+    assert not job.exists() and not state.exists()
+    assert git(remote, "rev-parse", "main") == before
+    assert request(b"backup\n") == b"accepted\n"
+    result = json.loads(job.read_text("utf-8"))
+    assert set(result) == {"state", "started_at", "finished_at"}
+    assert result["state"] == "verified" and result["finished_at"] >= result["started_at"]
+    assert git(remote, "rev-parse", "main") == git(repo, "rev-parse", "HEAD") != before
+    assert perform("verify")["state"] == "verified"
+    assert json.loads(job.read_text("utf-8")) == result
+    write(repo / "server/data/index.json", "broken")
+    assert request(b"backup\n") == b"accepted\n"
+    assert json.loads(job.read_text("utf-8"))["state"] == "failed"
 
 
 def test_backup_retries_confirms_remote_and_restores_content_without_overwriting(setup, tmp_path):
