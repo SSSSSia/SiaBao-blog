@@ -1,8 +1,6 @@
 import { Outlet, Link, useNavigate, useLocation } from 'react-router-dom'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import {
-  ArrowUpRight, BookOpen, Feather, FileText, Images, LayoutDashboard, Menu, Settings2, UserRound, X,
-} from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { User, Menu, X } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
 import { useUnsavedChanges } from '../../hooks/useUnsavedChanges'
 import { confirm } from '../../utils/confirmDialog.jsx'
@@ -14,17 +12,15 @@ function Admin() {
   const navigate = useNavigate()
   const location = useLocation()
   const sidebarNavRef = useRef(null)
-  const menuRef = useRef(null)
-  const mainRef = useRef(null)
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
   // 按前缀匹配高亮当前导航项，使 /admin/articles/:id/edit 也高亮「文章管理」
   const adminNavItems = [
-    { path: '/admin/dashboard', label: '仪表盘', icon: LayoutDashboard },
-    { path: '/admin/articles', label: '文章管理', icon: FileText },
-    { path: '/admin/series', label: '专栏管理', icon: BookOpen },
-    { path: '/admin/media', label: '资源管理', icon: Images },
-    { path: '/admin/settings', label: '站点配置', icon: Settings2 },
+    { path: '/admin/dashboard', label: '仪表板' },
+    { path: '/admin/articles', label: '文章管理' },
+    { path: '/admin/series', label: '专栏管理' },
+    { path: '/admin/media', label: '资源管理' },
+    { path: '/admin/settings', label: '站点配置' },
   ]
   const isActive = (path) =>
     location.pathname === path || location.pathname.startsWith(`${path}/`)
@@ -36,11 +32,6 @@ function Admin() {
   const closeSidebar = () => {
     setSidebarOpen(false)
   }
-
-  // 后台滚动发生在主内容容器，切换页面时独立复位，筛选和站内锚点保持原位。
-  useLayoutEffect(() => {
-    mainRef.current.scrollTop = 0
-  }, [location.pathname])
 
   // 拦截侧边导航的点击事件
   useEffect(() => {
@@ -56,10 +47,7 @@ function Admin() {
 
         const targetPath = targetLink.getAttribute('href')
 
-        confirmLeave(() => {
-          closeSidebar()
-          navigate(targetPath)
-        })
+        confirmLeave(() => navigate(targetPath))
       } else {
         // 移动端：点击导航链接后关闭侧边栏
         const targetLink = e.target.closest('a')
@@ -78,21 +66,15 @@ function Admin() {
 
   // 移动端：侧边栏打开时禁止 body 滚动
   useEffect(() => {
-    if (!sidebarOpen) return
-    const desktop = window.matchMedia('(min-width: 769px)')
-    const dismiss = event => {
-      if (event.key === 'Escape') {
-        closeSidebar()
-        menuRef.current?.focus()
-      }
+    if (sidebarOpen) {
+      document.body.classList.add('admin-sidebar-open')
+    } else {
+      document.body.classList.remove('admin-sidebar-open')
     }
-    document.body.classList.add('admin-sidebar-open')
-    document.addEventListener('keydown', dismiss)
-    desktop.addEventListener('change', closeSidebar)
+
+    // 清理函数：组件卸载时移除 class
     return () => {
       document.body.classList.remove('admin-sidebar-open')
-      document.removeEventListener('keydown', dismiss)
-      desktop.removeEventListener('change', closeSidebar)
     }
   }, [sidebarOpen])
 
@@ -114,18 +96,14 @@ function Admin() {
 
   return (
     <div className="admin-layout">
-      <a href="#admin-main" className="admin-skip">跳到主要内容</a>
       {/* 移动端切换按钮 */}
       <button
-        ref={menuRef}
         className="admin-mobile-toggle"
-        aria-controls="admin-sidebar"
-        aria-expanded={sidebarOpen}
         onClick={toggleSidebar}
         type="button"
         aria-label={sidebarOpen ? '关闭菜单' : '打开菜单'}
       >
-        {sidebarOpen ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
+        {sidebarOpen ? <X /> : <Menu />}
       </button>
 
       {/* 遮罩层 */}
@@ -135,39 +113,39 @@ function Admin() {
         aria-hidden="true"
       />
 
-      <aside id="admin-sidebar" className={`admin-sidebar ${sidebarOpen ? 'admin-sidebar-open' : ''}`}>
+      <aside className={`admin-sidebar ${sidebarOpen ? 'admin-sidebar-open' : ''}`}>
         <div className="sidebar-header">
-          <span className="sidebar-mark"><Feather size={21} aria-hidden="true" /></span>
-          <span translate="no">SiaBao</span>
+          <h2>管理后台</h2>
         </div>
-        <p className="sidebar-label">管理后台</p>
-        <nav className="sidebar-nav" aria-label="后台导航" ref={sidebarNavRef}>
-          {adminNavItems.map(item => (
+
+        {/* 用户信息 */}
+        <div className="sidebar-user">
+          <User size={16} />
+          <span>{user?.username || '管理员'}</span>
+        </div>
+
+        <nav className="sidebar-nav" ref={sidebarNavRef}>
+          {adminNavItems.map((item) => (
             <Link
               key={item.path}
               to={item.path}
-              className="nav-item"
-              aria-current={isActive(item.path) ? 'page' : undefined}
+              className={`nav-item ${isActive(item.path) ? 'nav-item-active' : ''}`}
             >
-              <item.icon size={18} aria-hidden="true" />
               {item.label}
             </Link>
           ))}
         </nav>
 
-        <div className="sidebar-user">
-          <span><UserRound size={18} aria-hidden="true" /></span>
-          <strong title={user?.username}>{user?.username || '管理员'}</strong>
-        </div>
+        {/* 返回前台按钮 - 放在底部 */}
         <button
           onClick={handleBackToFrontend}
           className="nav-back-to-frontend"
           type="button"
         >
-          返回前台 <ArrowUpRight size={16} aria-hidden="true" />
+          返回前台
         </button>
       </aside>
-      <main ref={mainRef} id="admin-main" className="admin-main" tabIndex={-1} inert={sidebarOpen}>
+      <main className="admin-main">
         <Outlet />
       </main>
     </div>

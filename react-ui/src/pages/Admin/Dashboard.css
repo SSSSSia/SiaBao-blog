@@ -1,183 +1,241 @@
-.admin-main:has(> .dashboard-page) {
-  background: #f6f7fb;
-  padding: 28px clamp(22px, 2.6vw, 48px) 40px;
-}
-
 .dashboard-page {
-  --panel-gap: clamp(14px, 1.35vw, 22px);
-  --panel-padding: clamp(16px, 1.6vw, 26px);
-  --panel-radius: 16px;
-  --panel-shadow: 0 2px 5px rgb(39 41 75 / 3%);
-  --focus-ring: #7562d2;
-  --ink: var(--admin-ink);
-  --muted: var(--admin-muted);
-  --violet: var(--admin-accent);
-  --line: var(--admin-line);
+  max-width: 1400px;
+}
+
+.stats-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--panel-gap);
-  max-width: 1440px;
-  margin-inline: auto;
-  color: var(--ink);
-  font-size: .875rem;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.55;
-  text-wrap: pretty;
-  container-type: inline-size;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--space-4);
+  margin-top: var(--space-5);
 }
 
-.dashboard-page :where(h1,h2,h3,p,ul,ol,dl) { margin: 0; }
-.dashboard-page :is(h1,h2,h3) { text-wrap: balance; letter-spacing: -.015em; font-weight: 650; }
-.dashboard-page :where(h2) { font-size: 1.07rem; }
-.dashboard-page :where(h3) { font-size: .95rem; }
-.dashboard-page :is(a, button, summary) {
-  -webkit-tap-highlight-color: transparent;
-  touch-action: manipulation;
-  transition: background-color .16s, border-color .16s, color .16s, box-shadow .16s;
-}
-.dashboard-page button { font-family: inherit; font-variant-numeric: tabular-nums; }
-.dashboard-page :is(button, a, summary):focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-.dashboard-page svg { flex: none; }
-.dashboard-card,
-.dashboard-retry {
-  min-width: 0;
-  padding: var(--panel-padding);
-  background: #fff;
-  border-radius: var(--panel-radius);
-  border: 1px solid var(--line);
-  box-shadow: var(--panel-shadow);
+.stat-card {
+  background: var(--bg-primary);
+  padding: var(--space-4);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--bg-tertiary);
 }
 
-.dashboard-heading,
-.dashboard-date,
-.dashboard-create,
-.dashboard-stat dt,
-.dashboard-stat dd,
-.dashboard-retry,
-.dashboard-retry button {
+.stat-card h3 {
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+  margin-bottom: var(--space-2);
+}
+
+.stat-number {
+  font-size: 2rem;
+  font-weight: 600;
+  color: var(--color-black);
+}
+
+.stat-detail {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  margin-top: var(--space-2);
+}
+
+.loading {
+  text-align: center;
+  padding: var(--space-5);
+  color: var(--text-secondary);
+}
+
+/* ===================================
+   热力图样式
+   =================================== */
+.heatmap-section {
+  margin-top: var(--space-5);
+  padding: var(--space-4);
+  background: var(--bg-primary);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--bg-tertiary);
+  /* 整年 53 列热力图需要全宽；SVG viewBox + width:100% 自适应缩放 */
+  max-width: 100%;
+}
+
+.heatmap-header {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-3);
 }
-.dashboard-heading { gap: 18px; margin-bottom: 3px; }
-.dashboard-heading h1 { font-size: 1.75rem; font-weight: 700; }
-.dashboard-date { color: var(--muted); gap: 7px; font-size: .84rem; }
-.dashboard-create {
-  margin-left: auto;
-  gap: 8px;
-  font-weight: 600;
-  padding: 0 18px;
-  min-height: 40px;
-  border-radius: 10px;
-  color: #fff;
-  background: var(--violet);
-  box-shadow: 0 2px 4px #4b399622;
-}
-.dashboard-create::after { content: none; }
-.dashboard-create:hover { background: #5144b6; }
-.dashboard-create:active { background: #423696; }
 
-.dashboard-overview {
-  display: grid;
-  grid-template-columns: 1.28fr 1.1fr 1fr 1fr;
-  gap: var(--panel-gap);
+.heatmap-header-left {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
 }
-.dashboard-stat {
-  position: relative;
-  padding-block: 18px;
-  container-type: inline-size;
+
+.heatmap-header h3 {
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+  margin-bottom: var(--space-3);
 }
-.dashboard-stat dt { font-size: .86rem; font-weight: 500; color: #5b6079; min-height: 22px; }
-.dashboard-stat dd { margin-top: 6px; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
-.dashboard-stat dd strong {
-  font-size: 1.875rem;
-  letter-spacing: -.025em;
-  line-height: 1.22;
-  font-weight: 660;
-  overflow-wrap: anywhere;
+
+.heatmap-period {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
 }
-.dashboard-stat dd span { color: var(--muted); font-size: .77rem; }
-.stat-symbol {
-  position: absolute;
-  top: 16px;
-  right: var(--panel-padding);
-  display: grid;
-  place-items: center;
-  width: 35px;
-  height: 35px;
-  border-radius: 11px;
+
+/* 年份切换器（‹ 2026 年 · N 篇 ›） */
+.heatmap-year-switch {
+  display: flex;
+  align-items: center;
+  gap: 2px;
 }
-.stat-violet { background: #efedff; color: #6153cc; }
-.stat-blue { background: #e9f3ff; color: #3579d3; }
-.stat-teal { background: #e5f7f2; color: #178374; }
-.stat-amber { background: #fff1de; color: #b16b10; }
-.dashboard-retry { gap: 10px; justify-content: center; color: #8c3745; flex-wrap: wrap; }
-.dashboard-retry button {
-  gap: 6px;
+
+.heatmap-year-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
   cursor: pointer;
-  min-height: 36px;
-  padding: 0 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: #fff;
-  color: var(--ink);
+  transition: var(--transition-base);
 }
-.dashboard-retry button:hover { background: var(--admin-tint); }
-.dashboard-wait { color: var(--muted); text-align: center; padding-block: 50px; }
-@container (max-width: 215px) {
-  .dashboard-stat dd strong { font-size: 1.6rem; }
-  .dashboard-stat dd { align-items: center; }
-  .dashboard-stat dd span { font-size: .73rem; }
-  .stat-symbol { top: 13px; width: 30px; height: 30px; border-radius: 9px; }
-  .stat-symbol svg { width: 17px; height: 17px; }
+
+.heatmap-year-btn:hover:not(:disabled) {
+  background: var(--bg-secondary);
+  color: var(--text-primary);
 }
-@container (max-width: 730px) {
-  .dashboard-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-  .dashboard-stat { padding-block: 14px; }
+
+.heatmap-year-btn:disabled {
+  color: var(--text-tertiary);
+  opacity: 0.5;
+  cursor: default;
 }
+
+.heatmap-grid {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow-x: auto;
+}
+
+.heatmap-month-label {
+  font-size: 0.75rem;
+  fill: var(--text-tertiary);
+}
+
+.heatmap-day-label {
+  font-size: 0.625rem;
+  fill: var(--text-tertiary);
+}
+
+.heatmap-grid rect {
+  transition: fill 0.15s ease;
+}
+
+.heatmap-grid rect:hover {
+  fill: var(--color-gray-600);
+}
+
+.heatmap-cell {
+  outline: none;
+}
+
+/* Tooltip — 通过 JSX inline position:fixed 定位 */
+.heatmap-tooltip {
+  z-index: 1000;
+  background: var(--color-black);
+  color: var(--color-white);
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  pointer-events: none;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  animation: heatmapTooltipIn 0.12s ease-out;
+}
+
+.heatmap-tooltip-date {
+  font-weight: 500;
+  margin-bottom: var(--space-1);
+}
+
+.heatmap-tooltip-count {
+  color: var(--color-gray-200);
+  margin-bottom: var(--space-1);
+}
+
+.heatmap-tooltip-list {
+  margin: 0;
+  padding-left: 1rem;
+  color: var(--color-gray-200);
+  white-space: nowrap;
+}
+
+.heatmap-tooltip-list li {
+  margin-bottom: 2px;
+}
+
+.heatmap-tooltip-list li:last-child {
+  margin-bottom: 0;
+}
+
+@keyframes heatmapTooltipIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.heatmap-legend {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.heatmap-legend-label {
+  font-size: 0.75rem;
+  color: var(--text-tertiary);
+}
+
+.heatmap-legend-cell {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: var(--radius-sm);
+}
+
+@media (max-width: 640px) {
+  .heatmap-section {
+    padding: var(--space-3);
+  }
+}
+
+/* 手机仪表盘独立留出菜单栏，滚动长图时不会被悬浮按钮挡住。 */
 @media (max-width: 768px) {
-  .admin-main:has(> .dashboard-page) {
-    padding: 0 16px max(28px, env(safe-area-inset-bottom));
-    scroll-padding-top: 78px;
+  .admin-layout:has(.dashboard-page) .admin-mobile-toggle { top: 8px; left: 16px; }
+  body.admin-sidebar-open .admin-layout:has(.dashboard-page) .admin-mobile-toggle { left: 190px; }
+  .admin-main:has(.dashboard-page) {
+    margin-top: 60px;
+    min-height: 0;
+    height: calc(100dvh - 60px);
+    padding: 8px 16px 28px;
   }
-  .admin-layout:has(.dashboard-page) .admin-mobile-toggle:not([aria-expanded="true"]) {
-    top: 9px;
-    left: 12px;
-    background: transparent;
-    border-color: transparent;
+  .dashboard-page.fade-in { animation: none; }
+  .dashboard-page h1 {
+    position: fixed;
+    top: 8px;
+    left: 76px;
+    margin: 0;
+    font-size: 1.22rem;
+    line-height: 44px;
   }
-  .dashboard-page { --panel-radius: 13px; }
-  .dashboard-heading {
-    position: sticky;
-    z-index: 50;
-    top: 0;
-    min-height: 62px;
-    margin: 0 -16px;
-    padding: 0 16px 0 62px;
-    background: #fff;
-    border-bottom: 1px solid var(--line);
-  }
-  .dashboard-heading h1 { font-size: 1.17rem; }
-  .dashboard-date { display: none; }
-  .dashboard-create { font-size: .83rem; min-height: 38px; padding-inline: 14px; }
-}
-@media (max-width: 520px) {
-  .dashboard-page { --panel-padding: 14px; --panel-gap: 12px; }
-  .dashboard-overview { gap: 10px; }
-  .dashboard-stat dt { font-size: .8rem; }
-  .dashboard-stat dd { margin-top: 4px; }
-  .dashboard-stat dd span { font-size: .7rem; }
-}
-@media (max-width: 360px) {
-  .dashboard-page { --panel-padding: 11px; }
-  .dashboard-stat dd strong { font-size: 1.35rem; }
-  .stat-symbol { width: 25px; height: 25px; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .dashboard-page *, .dashboard-page *::before, .dashboard-page *::after {
-    transition-duration: 0s;
-    animation: none;
-  }
+  .dashboard-page .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; gap: 10px; }
+  .dashboard-page .stat-card { padding: 14px; }
+  .dashboard-page .stat-card h3 { margin: 0 0 3px; }
+  .dashboard-page .stat-number { font-size: 1.44rem; overflow-wrap: anywhere; }
+  .dashboard-page .stat-detail { margin: 4px 0 0; font-size: .7rem; }
+  .dashboard-page .audience, .dashboard-page .heatmap-section { margin-top: 14px; }
+  .dashboard-page .heatmap-section { padding: 14px; }
+  .dashboard-page .heatmap-header, .dashboard-page .heatmap-header-left { flex-wrap: wrap; gap: 6px; }
+  .dashboard-page .heatmap-header h3 { margin: 0; white-space: nowrap; }
 }
