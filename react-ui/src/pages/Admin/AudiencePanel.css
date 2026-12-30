@@ -1,5 +1,8 @@
 .audience {
   --ink: #474083;
+  --audience-highlight: #f3f3fa;
+  --column-gap: clamp(24px, 3vw, 48px);
+  container: audience / inline-size;
   margin-top: var(--space-5);
   padding: var(--space-4);
   background: var(--bg-primary);
@@ -11,7 +14,7 @@
 }
 
 .audience-controls, .audience-caption, .audience-period, .audience-pair,
-.audience li, .audience-post {
+.audience-list-heading, .audience-info summary, .audience-post {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -19,6 +22,7 @@
 
 .audience h3, .audience h4 { margin: 0; font-size: .9rem; font-weight: 600; }
 .audience h3 { margin-right: auto; font-size: 1.05rem; }
+.audience-controls { flex-wrap: wrap; }
 .audience-period { gap: 2px; padding: 3px; background: #f1f2f5; border-radius: 8px; }
 .audience-period button, .audience-refresh, .audience-post, .audience-bars button {
   font: inherit;
@@ -37,41 +41,54 @@
   color: var(--ink);
 }
 .audience-refresh { display: grid; place-items: center; width: 32px; height: 32px; color: var(--text-secondary); }
-.audience-refresh:hover, .audience-post:is(:hover, [aria-pressed=true]) { background: #f3f3fa; color: var(--ink); }
-.audience-summary {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 14px;
-  margin: 18px 0 22px;
-  border-radius: 8px;
-  background: #f7f7fb;
-  padding: 14px 18px;
+.audience-refresh:hover, .audience-post:is(:hover, [aria-pressed=true]) {
+  background: var(--audience-highlight);
+  color: var(--ink);
 }
-.audience-summary span, .audience-caption span, .audience-note, .audience-ticks {
+.audience-summary, .audience-main, .audience-breakdown {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px var(--column-gap);
+}
+.audience-summary {
+  padding: 20px 0;
+  margin-bottom: 22px;
+  border-bottom: 1px solid var(--bg-tertiary);
+}
+.audience-summary dt, .audience-caption output, .audience-list-heading span,
+.audience-info, .audience-note, .audience-ticks {
   font-size: .77rem;
   color: #666779;
 }
-.audience-summary strong { display: block; font-size: 1.35rem; font-weight: 600; }
-.audience-main, .audience-breakdown {
-  display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
-  gap: 28px;
+.audience-summary dd {
+  font-size: 1.4rem;
+  font-weight: 600;
+  line-height: 1.35;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
 }
-.audience-main > *, .audience-breakdown > * { min-width: 0; }
-.audience .admin-select { max-width: 300px; }
+.audience-main > *, .audience-breakdown > :last-child { grid-column: span 2; min-width: 0; }
+.audience-caption, .audience-list-heading, .audience-info summary { justify-content: space-between; }
+.audience .admin-select { min-width: 0; flex: 1; max-width: 280px; }
 .audience .admin-select-trigger { min-width: 0; }
 .audience .admin-select-caret { flex: none; }
-.audience .admin-select-trigger > span:first-child, .audience li span:not(.audience-pair) {
+.audience .admin-select-trigger > span:first-child, .audience ol span[title] {
   white-space: nowrap;
   text-overflow: ellipsis;
   overflow: hidden;
 }
 .audience .admin-select-option { overflow-wrap: anywhere; }
-.audience-caption { margin: 14px 0 8px; justify-content: space-between; flex-wrap: wrap; gap: 0; }
-.audience-bars, .audience-ticks { display: flex; text-align: center; }
+.audience-caption output { min-width: 7.5em; text-align: right; white-space: nowrap; }
+.audience-caption strong { color: var(--text-primary); font-weight: 600; }
+.audience-bars, .audience-ticks {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  text-align: center;
+}
 .audience-bars {
-  height: 110px;
-  margin-top: 10px;
+  height: 150px;
+  margin-top: 22px;
   background: repeating-linear-gradient(#ececf3 0 1px, transparent 1px 33.33%);
   border-bottom: 1px solid #dcdae8;
 }
@@ -81,7 +98,6 @@
   justify-content: center;
   min-width: 0;
   height: 100%;
-  flex: 1;
   border-radius: 0;
 }
 .audience-bars button span {
@@ -94,37 +110,86 @@
 .audience-bars button[aria-pressed=true] span { background: #625ca4; }
 .audience-bars button.unobserved span { background: #dbdae6; min-height: 0; }
 .audience-bars button[aria-pressed=true] { background: #6966a40b; }
-.audience-ticks { font-size: .68rem; margin-top: 6px; }
-.audience-ticks { justify-content: space-between; }
-.audience-ticks:has(> span:nth-child(7)) > span { flex: 1; }
+.audience-ticks { font-size: .7rem; margin-top: 6px; }
+.audience-ticks span { justify-self: center; white-space: nowrap; }
+/* 30 天时首尾标签向内收，其他刻度始终跟对应的柱子居中。 */
+.audience-ticks:has(:empty) span:first-child { justify-self: start; }
+.audience-ticks:has(:empty) span:last-child { justify-self: end; }
 .audience-note { margin: 10px 0 0; line-height: 1.7; }
-.audience ol { margin: 10px 0 0; padding: 0; }
-.audience li { min-height: 30px; justify-content: space-between; font-size: .82rem; }
-.audience li b { margin-left: auto; font-weight: 550; }
-.audience-post { width: 100%; min-height: 38px; padding: 5px 8px; text-align: left; }
-.audience-post span:first-child { color: var(--text-secondary); font-size: .75rem; flex: none; }
-.audience-breakdown {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr);
-  border-top: 1px solid var(--bg-tertiary);
-  padding: 18px 0 8px;
-  margin-top: 20px;
+.audience-note span { white-space: nowrap; }
+.audience-main .audience-list-heading { min-height: 38px; }
+.audience ol { list-style: none; margin: 8px 0 0; padding: 0; font-size: .84rem; }
+.audience ol b { margin-left: auto; font-weight: 550; white-space: nowrap; }
+.audience-post { width: 100%; min-height: 38px; text-align: left; }
+.audience-post:is(:hover, [aria-pressed=true]) {
+  box-shadow: -6px 0 var(--audience-highlight), 6px 0 var(--audience-highlight);
 }
-.audience-pair { min-width: 0; flex: 1; gap: 6px; }
+.audience-post span:first-child { color: var(--text-secondary); font-size: .75rem; flex: none; width: 1.5ch; }
+.audience-breakdown {
+  border-top: 1px solid var(--bg-tertiary);
+  padding: 20px 0;
+  margin-top: 22px;
+}
+.audience-breakdown ol { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; }
+.audience-breakdown li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-height: 32px;
+}
+.audience-pair { min-width: 0; gap: 6px; }
 .audience-pair span { flex: 1; }
 .audience-pair svg { flex: none; color: var(--text-secondary); }
 
-@media (max-width: 980px) {
-  .audience-main { grid-template-columns: 1fr; gap: 18px; }
-  .audience-breakdown { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
-  .audience-breakdown > :last-child { grid-column: 1 / -1; }
-  .audience-post { min-height: 42px; }
+.audience-info { border-top: 1px solid var(--bg-tertiary); padding-top: 12px; }
+.audience-info summary { list-style: none; cursor: pointer; min-height: 32px; flex-wrap: wrap; }
+.audience-info summary::-webkit-details-marker { display: none; }
+.audience-info summary span:last-child { display: inline-flex; align-items: center; gap: 4px; }
+.audience-info summary:hover span:last-child { color: var(--text-primary); }
+.audience-info[open] svg { transform: rotate(180deg); }
+.audience-info p { margin: 6px 0 0; }
+
+@container audience (max-width: 700px) {
+  .audience-main, .audience-breakdown { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .audience-main > section { border-top: 1px solid var(--bg-tertiary); padding-top: 16px; }
+  .audience-main .audience-list-heading { min-height: 0; }
+  .audience-post { min-height: 40px; padding-block: 5px; }
+  .audience-breakdown li { padding-block: 5px; }
+  .audience ol span[title] {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.45;
+  }
+  .audience-bars { height: 132px; }
+}
+
+@container audience (max-width: 600px) {
+  .audience-summary[data-wide=true] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 550px) {
   .audience { padding: 14px; }
+}
+
+@container audience (max-width: 480px) {
   .audience-controls { gap: 4px; }
   .audience-period button { padding: 0 9px; min-height: 34px; }
-  .audience-summary { grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0; }
-  .audience .admin-select { max-width: none; }
+  .audience-summary { padding: 14px 0; gap: 12px; margin-bottom: 16px; }
+  .audience-summary dt { font-size: .75rem; }
+  .audience-summary dd { font-size: 1.18rem; }
+  .audience-bars { margin-top: 16px; height: 120px; }
+  .audience-ticks { font-size: .66rem; }
+  .audience-breakdown { margin-top: 14px; padding: 16px 0; }
+  .audience-info { padding-top: 6px; }
+  .audience-info summary { min-height: 40px; }
+}
+
+@container audience (max-width: 290px) {
+  .audience-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .audience-period button { padding: 0 7px; }
   .audience-ticks { font-size: .62rem; }
 }
