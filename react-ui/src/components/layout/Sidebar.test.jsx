@@ -11,6 +11,21 @@ function panel(selection = {}) {
   return onChange
 }
 
+it('分类和标签可分别切换，折叠期间移除选项的键盘焦点', () => {
+  panel({ category: '分类1', tag: 'Tag2' })
+  for (const [name, item] of [['分类', '分类1'], ['标签', 'Tag2']]) {
+    const button = screen.getByText(name, { selector: 'button' })
+    const group = document.getElementById(button.getAttribute('aria-controls'))
+    expect(group.querySelector('.sidebar-marker')).toBeInTheDocument()
+    expect(screen.getByLabelText('筛选' + name + ' ' + item)).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(button)
+    expect(group).toHaveAttribute('inert')
+    expect(group).toHaveAttribute('aria-hidden', 'true')
+    fireEvent.click(button)
+    expect(group).not.toHaveAttribute('inert')
+  }
+})
+
 it('默认精简展示，选中的低频项仍然可见，支持展开和折叠', () => {
   const onChange = panel({ tag: 'Tag25' })
   expect(screen.queryByLabelText('筛选分类 分类11')).toBeNull()

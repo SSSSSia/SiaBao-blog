@@ -1,6 +1,67 @@
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import Select from './Select'
+
+const options = ['全部分类', '开发笔记', '阅读随笔'].map(label => ({ value: label, label }))
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+it('高亮跟随指针与键盘，依据实际行高定位，悬停不抢焦点或误选', async () => {
+  const user = userEvent.setup()
+  const onChange = vi.fn()
+  render(<Select ariaLabel="分类" value="开发笔记" onChange={onChange} options={options} />)
+  await user.click(screen.getByRole('button'))
+  const list = screen.getByRole('listbox')
+  const [first, selected, last] = screen.getAllByRole('option')
+  Object.defineProperties(last, { offsetTop: { value: 72 }, offsetHeight: { value: 50 } })
+  Object.defineProperties(first, { offsetTop: { value: 8 }, offsetHeight: { value: 32 } })
+  await user.hover(last)
+  expect(list.style.getPropertyValue('--option-y')).toBe('72px')
+  expect(list.style.getPropertyValue('--option-height')).toBe('50px')
+  expect(selected).toHaveFocus()
+  expect(selected).toHaveAttribute('aria-selected', 'true')
+  await user.keyboard('{ArrowUp}')
+  expect(first).toHaveFocus()
+  expect(list.style.getPropertyValue('--option-y')).toBe('8px')
+  expect(list.style.getPropertyValue('--option-height')).toBe('32px')
+  await user.hover(last)
+  await user.unhover(last)
+  expect(list.style.getPropertyValue('--option-y')).toBe('8px')
+  expect(onChange).not.toHaveBeenCalled()
+})
+
+it('收起时立即停止交互，快速重开不受上一次退场影响', async () => {
+  vi.stubGlobal('matchMedia', query => ({ matches: query.includes('no-preference') }))
+  render(<Select ariaLabel="分类" value="开发笔记" onChange={vi.fn()} options={options} />)
+  const trigger = screen.getByRole('button')
+  fireEvent.click(trigger)
+  const list = screen.getByRole('listbox')
+  fireEvent.keyDown(document.activeElement, { key: 'Escape' })
+  expect(trigger).toHaveFocus()
+  expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  expect(screen.queryByRole('listbox')).toBeNull()
+  expect(list).toHaveAttribute('inert')
+  fireEvent.click(trigger)
+  expect(screen.getByRole('option', { name: '开发笔记' })).toHaveFocus()
+  expect(screen.getByRole('listbox')).not.toHaveAttribute('inert')
+  fireEvent.pointerDown(document.body)
+  await waitFor(() => expect(list).not.toBeInTheDocument())
+})
+
+it('减少动效时立即收起，触屏可直接选择', async () => {
+  vi.stubGlobal('matchMedia', query => ({ matches: query.includes('reduce') && !query.includes('no-preference') }))
+  const user = userEvent.setup()
+  const onChange = vi.fn()
+  render(<Select ariaLabel="分类" value="开发笔记" onChange={onChange} options={options} />)
+  await user.pointer({ keys: '[TouchA]', target: screen.getByRole('button') })
+  const list = screen.getByRole('listbox')
+  await user.pointer({ keys: '[TouchA]', target: screen.getByRole('option', { name: '阅读随笔' }) })
+  expect(onChange).toHaveBeenCalledWith('阅读随笔')
+  expect(list).not.toBeInTheDocument()
+})
 
 it('从选中项开始用方向键选择，支持数字、取消、焦点恢复和外部关闭', async () => {
   const user = userEvent.setup()

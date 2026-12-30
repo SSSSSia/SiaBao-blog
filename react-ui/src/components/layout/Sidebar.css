@@ -73,6 +73,10 @@
   color: var(--text-secondary);
 }
 .sidebar-chevron { margin-left: auto; color: var(--text-secondary); }
+.sidebar-fold { display: grid; grid-template-rows: 1fr; }
+.sidebar-fold[aria-hidden="true"] { grid-template-rows: 0fr; opacity: 0; }
+.sidebar-options { min-height: 0; overflow: clip; overflow-clip-margin: 3px; display: flow-root; }
+.sidebar-fold[aria-hidden="true"] .sidebar-options { overflow-clip-margin: 0; }
 .sidebar-title[aria-expanded="true"] .sidebar-chevron,
 .sidebar-more[aria-expanded="true"] .sidebar-chevron { transform: rotate(180deg); }
 .sidebar .sidebar-clear, .sidebar .sidebar-more {
@@ -90,6 +94,8 @@
 .sidebar-more .sidebar-chevron { margin: 0; }
 .sidebar .sidebar-clear:hover, .sidebar-find button:hover { color: var(--text-primary); }
 .sidebar-list, .sidebar-tags {
+  position: relative;
+  isolation: isolate;
   list-style: none;
   padding: 0;
   margin: .6rem 0 0;
@@ -129,12 +135,36 @@
   color: var(--text-primary);
 }
 .sidebar .sidebar-choice[aria-pressed="true"] {
-  background: var(--color-gray-900);
-  border-color: var(--color-gray-900);
+  border-color: transparent;
   color: var(--color-white);
   font-weight: 500;
 }
+.sidebar .sidebar-marker {
+  position: absolute;
+  inset: 0 auto auto 0;
+  z-index: 1;
+  width: var(--choice-width, 0px);
+  height: var(--choice-height, 0px);
+  transform: translate(var(--choice-x, 0px), var(--choice-y, 0px));
+  border-radius: 5px;
+  background: var(--color-gray-900);
+  pointer-events: none;
+  opacity: 0;
+}
+.sidebar-marker:has(~ li [aria-pressed="true"]) { opacity: 1; }
+.sidebar-choice > span { position: relative; z-index: 2; }
 .sidebar-choice[aria-pressed="true"] .sidebar-count { color: inherit; }
+.sidebar-fold[aria-hidden="true"] .sidebar-marker { transition: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .sidebar .sidebar-chevron { transition: transform 200ms ease; }
+  .sidebar-fold { transition: grid-template-rows 230ms ease, opacity 160ms ease; }
+  .sidebar .sidebar-choice, .sidebar-choice .sidebar-count {
+    transition: color 160ms ease, background-color 150ms ease, border-color 150ms ease;
+  }
+  .sidebar .sidebar-marker {
+    transition: transform 230ms cubic-bezier(.2,.75,.25,1), width 210ms ease, height 210ms ease, opacity 150ms ease;
+  }
+}
 .sidebar-empty { margin: 1rem 0; color: var(--text-secondary); text-align: center; font-size: .86rem; }
 
 @media (max-width: 1024px), (pointer: coarse) {

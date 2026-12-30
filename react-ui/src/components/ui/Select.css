@@ -64,7 +64,50 @@
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.08);
 }
 
+.admin-select-menu[inert] {
+  pointer-events: none;
+}
+
+/* 首次测量写入行高与位置后再绘制，避免打开菜单时高亮从顶部扫过。 */
+.admin-select-menu[style]::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  inset-inline: var(--space-1);
+  height: var(--option-height, 0px);
+  transform: translateY(var(--option-y, 0px));
+  background: var(--bg-tertiary);
+  border-radius: var(--radius-sm);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .admin-select-menu {
+    transform-origin: top;
+    transition: opacity 150ms ease, transform 190ms cubic-bezier(.22, .8, .25, 1);
+  }
+
+  @starting-style {
+    .admin-select-menu { opacity: 0; transform: translateY(-5px) scaleY(.98); }
+  }
+
+  .admin-select-menu[inert] {
+    opacity: 0;
+    transform: translateY(-4px) scaleY(.98);
+    transition-duration: 125ms;
+  }
+
+  .admin-select-menu::before {
+    transition: transform 190ms cubic-bezier(.22, .8, .25, 1), height 150ms ease;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-select-trigger, .admin-select-caret { transition: none; }
+}
+
 .admin-select-option {
+  position: relative;
   width: 100%;
   text-align: left;
   border: none;
@@ -76,17 +119,9 @@
   cursor: pointer;
 }
 
-.admin-select-option:hover {
-  background: var(--bg-secondary);
-}
-
 .admin-select-option-active {
   background: var(--color-gray-900);
   color: var(--color-white);
-}
-
-.admin-select-option-active:hover {
-  background: var(--color-gray-900);
 }
 
 .admin-select-option:focus-visible {

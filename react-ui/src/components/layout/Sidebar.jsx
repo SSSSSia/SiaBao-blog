@@ -1,9 +1,45 @@
-import { useId, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronDown, FolderOpen, Search, Tag, X } from 'lucide-react'
 import './Sidebar.css'
 
 const limits = { category: 8, tag: 10 }
+
+// 标签会换行，分类也会因另一组筛选而重新排序。每组高亮跟随选项的实际位置。
+function useChoiceMotion(selected, open, expanded, items) {
+  const list = useRef(null)
+  const previousHeight = useRef(null)
+  useLayoutEffect(() => {
+    const root = list.current
+    if (!root || !open) return
+    const region = root.parentElement
+    const start = previousHeight.current
+    previousHeight.current = null
+    if (start && region.animate && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      region.getAnimations().forEach(motion => motion.cancel())
+      region.animate([{ height: start + 'px' }, { height: region.scrollHeight + 'px' }],
+        { duration: 220, easing: 'cubic-bezier(.2,.75,.25,1)' })
+    }
+    const choice = root.querySelector('[aria-pressed="true"]')
+    if (!choice) return
+    const update = () => {
+      root.style.setProperty('--choice-x', choice.offsetLeft + 'px')
+      root.style.setProperty('--choice-y', choice.offsetTop + 'px')
+      root.style.setProperty('--choice-width', choice.offsetWidth + 'px')
+      root.style.setProperty('--choice-height', choice.offsetHeight + 'px')
+    }
+    update()
+    if (!window.ResizeObserver) return
+    const observer = new ResizeObserver(update)
+    observer.observe(root)
+    observer.observe(choice)
+    return () => observer.disconnect()
+  }, [selected, open, expanded, items])
+  function measure() {
+    previousHeight.current = list.current.parentElement.getBoundingClientRect().height
+  }
+  return { list, measure }
+}
 
 function FilterGroup({ kind, items, selected, onChange, searching }) {
   const [expanded, setExpanded] = useState(false)
@@ -16,6 +52,7 @@ function FilterGroup({ kind, items, selected, onChange, searching }) {
   const Icon = category ? FolderOpen : Tag
   const limit = limits[kind]
   const open = searching || !collapsed
+  const { list, measure } = useChoiceMotion(selected, open, expanded, items)
   const canExpand = !searching && items.length > limit
   const visible = canExpand && !expanded ? items.slice(0, limit) : [...items]
 
@@ -41,43 +78,49 @@ function FilterGroup({ kind, items, selected, onChange, searching }) {
         {selected && <button type="button" className="sidebar-clear" aria-label={'清除' + title}
           title={'清除' + title + '「' + selected + '」'} onClick={() => onChange({ [kind]: null })}>清除</button>}
       </div>
-      <div id={id} hidden={!open}>
-        <ul className={category ? 'sidebar-list' : 'sidebar-tags'}>
-          {visible.map(item => {
-            const active = selected === item.name
-            const label = (
-              <>
-                <span className="sidebar-name">{!category && '#'}{item.name}</span>
-                <span className="sidebar-count">{item.count}</span>
-              </>
-            )
-            return (
-              <li key={item.name}>
-                {onChange ? (
-                  <button type="button" className="sidebar-choice" aria-pressed={active}
-                    aria-label={'筛选' + title + ' ' + item.name} aria-description={item.count + ' 篇文章'}
-                    title={item.name + ' · ' + item.count + ' 篇文章'}
-                    onClick={() => {
-                      setCollapsed(false)
-                      onChange({ [kind]: active ? null : item.name })
-                    }}>
-                    {label}
-                  </button>
-                ) : (
-                  <Link className="sidebar-choice" to={'/' + kind + '/' + encodeURIComponent(item.slug)}>{label}</Link>
-                )}
-              </li>
-            )
-          })}
-        </ul>
-        {canExpand && (
-          <button type="button" className="sidebar-more" aria-expanded={expanded}
-            aria-label={expanded ? '收起' + title : '展开全部' + title}
-            onClick={() => setExpanded(!expanded)}>
-            {expanded ? '收起' : '展开其余 ' + (items.length - limit) + ' 个'}
-            <ChevronDown size={14} className="sidebar-chevron" aria-hidden="true" />
-          </button>
-        )}
+      <div id={id} className="sidebar-fold" inert={!open} aria-hidden={!open}>
+        <div className="sidebar-options">
+          <ul ref={list} className={category ? 'sidebar-list' : 'sidebar-tags'}>
+            {onChange && <li aria-hidden="true" role="presentation" className="sidebar-marker" />}
+            {visible.map(item => {
+              const active = selected === item.name
+              const label = (
+                <>
+                  <span className="sidebar-name">{!category && '#'}{item.name}</span>
+                  <span className="sidebar-count">{item.count}</span>
+                </>
+              )
+              return (
+                <li key={item.name}>
+                  {onChange ? (
+                    <button type="button" className="sidebar-choice" aria-pressed={active}
+                      aria-label={'筛选' + title + ' ' + item.name} aria-description={item.count + ' 篇文章'}
+                      title={item.name + ' · ' + item.count + ' 篇文章'}
+                      onClick={() => {
+                        setCollapsed(false)
+                        onChange({ [kind]: active ? null : item.name })
+                      }}>
+                      {label}
+                    </button>
+                  ) : (
+                    <Link className="sidebar-choice" to={'/' + kind + '/' + encodeURIComponent(item.slug)}>{label}</Link>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+          {canExpand && (
+            <button type="button" className="sidebar-more" aria-expanded={expanded}
+              aria-label={expanded ? '收起' + title : '展开全部' + title}
+              onClick={() => {
+                measure()
+                setExpanded(!expanded)
+              }}>
+              {expanded ? '收起' : '展开其余 ' + (items.length - limit) + ' 个'}
+              <ChevronDown size={14} className="sidebar-chevron" aria-hidden="true" />
+            </button>
+          )}
+        </div>
       </div>
     </section>
   )
