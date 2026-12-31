@@ -22,7 +22,6 @@
     --legend-height: calc(100cqh - 2 * var(--space-2));
     left: auto;
     right: var(--space-2);
-    max-width: min(220px, calc(50% - var(--space-2) - 6px));
   }
 }
 .github-trends .constellation-trending-header { flex: none; min-height: 32px; padding: 4px; }

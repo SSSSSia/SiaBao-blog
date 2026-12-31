@@ -1192,12 +1192,21 @@
   bottom: var(--space-2);
   left: var(--space-2);
   z-index: 7;
-  max-width: min(260px, calc(100% - 2 * var(--space-2)));
+  /* 两个视图共用栏宽，折叠后隐藏的分类数量不再影响标题和箭头的位置。 */
+  width: 260px;
+  max-width: calc(100% - 2 * var(--space-2));
   padding: var(--space-1);
   background: var(--bg-primary);
   border: 1px solid var(--bg-tertiary);
   border-radius: var(--radius-sm);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);
+}
+
+/* 工具栏换行会影响画布高度。并排时只在半幅画布放不下分类栏时收窄。 */
+@container (height < 320px) {
+  .constellation-legend {
+    max-width: calc(50% - var(--space-2) - 6px);
+  }
 }
 
 .constellation-legend-header {
@@ -1373,6 +1382,6 @@
     font-size: 0.7rem;
   }
   .constellation-legend {
-    max-width: min(200px, calc(100% - 2 * var(--space-2)));
+    width: 200px;
   }
 }
