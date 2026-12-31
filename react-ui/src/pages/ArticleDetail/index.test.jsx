@@ -360,6 +360,21 @@ describe('文章详情', () => {
     await user.click(readingButton('已收藏'))
   })
 
+  it('清除阅读数据先聚焦取消，返回后保留阅读偏好和键盘焦点', async () => {
+    const user = userEvent.setup()
+    openArticle(() => success(article))
+    await screen.findByText('第一段正文。')
+    await user.click(readingButton('阅读设置'))
+    await user.click(readingButton('宽版'))
+    await user.click(readingButton('清除本机阅读数据'))
+    expect(readingButton('取消')).toHaveFocus()
+    expect(readingButton('确认清除')).toHaveAccessibleDescription(/本浏览器全部收藏/)
+    await user.keyboard('{Enter}')
+    expect(readingButton('清除本机阅读数据')).toHaveFocus()
+    expect(readingButton('宽版')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByText('确认清除')).not.toBeInTheDocument()
+  })
+
   it('阅读设置可调整显示、用 Esc 退出专注模式，显示真实更新时间', async () => {
     const user = userEvent.setup()
     openArticle(() => success({ ...article, updated_at: '2026-03-02T10:00:00Z' }))

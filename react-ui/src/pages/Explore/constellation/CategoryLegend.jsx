@@ -36,15 +36,13 @@ export default function CategoryLegend({
   const [collapsed, setCollapsed] = useState(readInitialCollapsed);
 
   const toggle = () => {
-    setCollapsed((c) => {
-      const next = !c;
-      try {
-        window.localStorage.setItem(LS_KEY, next ? '1' : '0');
-      } catch {
-        /* localStorage 不可用 / 隐私模式 — 静默降级为会话内状态 */
-      }
-      return next;
-    });
+    const next = !collapsed;
+    setCollapsed(next);
+    try {
+      window.localStorage.setItem(LS_KEY, next ? '1' : '0');
+    } catch {
+      /* 隐私模式下仍允许本次开合 */
+    }
   };
 
   if (!nodes || nodes.length === 0) return null;
@@ -82,42 +80,46 @@ export default function CategoryLegend({
           <ChevronRight size={14} />
         </button>
       </div>
-      {/* 用 grid 1fr↔0fr 过渡高度，内容始终挂载以支持平滑动画 */}
-      <div className='constellation-legend-body' aria-hidden={collapsed}>
+      <div
+        id='constellation-legend-items'
+        className='constellation-legend-body'
+        aria-hidden={collapsed}
+        inert={collapsed}
+      >
         <div className='constellation-legend-body-inner'>
-          <div className='constellation-legend-items' id='constellation-legend-items'>
-            {cats.map(([cat, count]) => {
-              const isHidden = hidden.has(cat);
-              return (
-                <button
-                  key={cat}
-                  type='button'
-                  className={cx('constellation-legend-item', isHidden && 'is-hidden')}
-                  onClick={() => toggleCategory(cat)}
-                  aria-pressed={!isHidden}
-                  title={isHidden ? `显示「${cat}」` : `隐藏「${cat}」`}
-                  tabIndex={collapsed ? -1 : 0}
-                >
-                  <span
-                    className='constellation-legend-swatch'
-                    style={{ backgroundColor: getCategoryColor ? getCategoryColor(cat) : undefined }}
-                  />
-                  <span className='constellation-legend-name'>{cat}</span>
-                  <span className='constellation-legend-count'>{count}</span>
-                </button>
-              );
-            })}
+          <div className='constellation-legend-scroll'>
+            <div className='constellation-legend-items'>
+              {cats.map(([cat, count]) => {
+                const isHidden = hidden.has(cat);
+                return (
+                  <button
+                    key={cat}
+                    type='button'
+                    className={cx('constellation-legend-item', isHidden && 'is-hidden')}
+                    onClick={() => toggleCategory(cat)}
+                    aria-pressed={!isHidden}
+                    title={isHidden ? `显示「${cat}」` : `隐藏「${cat}」`}
+                  >
+                    <span
+                      className='constellation-legend-swatch'
+                      style={{ backgroundColor: getCategoryColor ? getCategoryColor(cat) : undefined }}
+                    />
+                    <span className='constellation-legend-name'>{cat}</span>
+                    <span className='constellation-legend-count'>{count}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {anyHidden && (
+              <button
+                type='button'
+                className='constellation-legend-reset'
+                onClick={showAllCategories}
+              >
+                显示全部
+              </button>
+            )}
           </div>
-          {anyHidden && (
-            <button
-              type='button'
-              className='constellation-legend-reset'
-              onClick={showAllCategories}
-              tabIndex={collapsed ? -1 : 0}
-            >
-              显示全部
-            </button>
-          )}
         </div>
       </div>
     </div>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import SelectionIndicator from '../../components/ui/SelectionIndicator'
 import {
@@ -40,6 +40,8 @@ export function ReadingControls({ settings, setSettings, focused, setFocused, on
   const [confirm, setConfirm] = useState(false)
   const controls = useRef(null)
   const trigger = useRef(null)
+  const clearAction = useRef(null)
+  const wasConfirming = useRef(false)
   const change = (next) => {
     const updated = { ...settings, ...next }
     saveSettings(updated)
@@ -69,6 +71,17 @@ export function ReadingControls({ settings, setSettings, focused, setFocused, on
       document.removeEventListener('keydown', escape)
     }
   }, [open, focused, setFocused])
+
+  useLayoutEffect(() => {
+    if (open && (confirm || wasConfirming.current)) {
+      // 在两步操作之间保留键盘焦点，横屏时只滚动设置面板。
+      const action = clearAction.current
+      action.focus({ preventScroll: true })
+      const panel = action.closest('.reading-popover')
+      panel.scrollTop = panel.scrollHeight
+    }
+    wasConfirming.current = confirm
+  }, [open, confirm])
 
   const clear = () => {
     clearReadingLibrary()
@@ -134,14 +147,14 @@ export function ReadingControls({ settings, setSettings, focused, setFocused, on
         </div>
         {confirm ? (
           <>
-            <p>将清除本浏览器全部收藏、稍后读、阅读进度、已读标记与字号宽度设置。</p>
+            <p id='reading-clear-warning'>将清除本浏览器全部收藏、稍后读、阅读进度、已读标记与字号宽度设置。</p>
             <div className='reading-setting-row reading-clear-confirm'>
-              <button onClick={() => setConfirm(false)}>取消</button>
-              <button className='reading-clear' onClick={clear}>确认清除</button>
+              <button ref={clearAction} onClick={() => setConfirm(false)}>取消</button>
+              <button className='reading-clear' aria-describedby='reading-clear-warning' onClick={clear}>确认清除</button>
             </div>
           </>
         ) : (
-          <button className='reading-clear' onClick={() => setConfirm(true)}>清除本机阅读数据</button>
+          <button ref={clearAction} className='reading-clear' onClick={() => setConfirm(true)}>清除本机阅读数据</button>
         )}
       </section>
     </div>

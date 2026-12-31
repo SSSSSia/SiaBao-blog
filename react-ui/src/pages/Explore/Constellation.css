@@ -117,6 +117,7 @@
 /* ---------- 舞台 ---------- */
 .constellation-stage {
   position: relative;
+  container-type: size;
   width: 100%;
   height: 72vh;
   height: 72dvh; /* 移动端地址栏伸缩时按动态视口高度，避免画布反复跳动 */
@@ -537,11 +538,6 @@
   .constellation-panel-insight-cursor {
     animation: none;
   }
-  .constellation-legend-body,
-  .constellation-legend-header,
-  .constellation-legend-toggle svg {
-    transition: none;
-  }
   .constellation.is-fullscreen,
   .constellation.is-settling {
     animation: none; /* 全屏进入/落位动画对动效敏感用户禁用 */
@@ -844,15 +840,10 @@
   }
 }
 
-/* ---------- 触屏：扩大小尺寸控件的点击命中区（视觉不变） ----------
-   图例按钮与面板关闭按钮默认 < 44px，用 ::after 透明区域补足命中区，
-   不改 padding / 视觉盒子，桌面密度不受影响。 */
+/* 触屏：分类在滚动区内直接增大按钮，避免透明热区相互覆盖、撑出横向滚动条。 */
 @media (pointer: coarse) {
-  .constellation-legend-item,
-  .constellation-panel-close {
-    position: relative;
-  }
-  .constellation-legend-item::after,
+  .constellation-legend-item, .constellation-legend-reset { min-height: 32px; }
+  .constellation-panel-close { position: relative; }
   .constellation-panel-close::after {
     content: '';
     position: absolute;
@@ -1195,11 +1186,13 @@
 
 /* ---------- 分类图例 ---------- */
 .constellation-legend {
+  --legend-height: calc(100cqh - 2 * var(--space-2));
+  --legend-header: max(18px, 1.2rem);
   position: absolute;
   bottom: var(--space-2);
   left: var(--space-2);
   z-index: 7;
-  max-width: 260px;
+  max-width: min(260px, calc(100% - 2 * var(--space-2)));
   padding: var(--space-1);
   background: var(--bg-primary);
   border: 1px solid var(--bg-tertiary);
@@ -1208,23 +1201,18 @@
 }
 
 .constellation-legend-header {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-1);
-  margin-bottom: 0.4rem;
-  transition: margin-bottom 0.22s ease;
-}
-
-.constellation-legend.is-collapsed .constellation-legend-header {
-  margin-bottom: 0;
+  min-height: var(--legend-header);
 }
 
 /* 可折叠主体：grid 1fr↔0fr 实现自适应高度的平滑过渡（内容常驻挂载） */
 .constellation-legend-body {
   display: grid;
   grid-template-rows: 1fr;
-  transition: grid-template-rows 0.24s ease;
 }
 
 .constellation-legend.is-collapsed .constellation-legend-body {
@@ -1232,8 +1220,18 @@
 }
 
 .constellation-legend-body-inner {
-  overflow: hidden;
+  overflow: clip;
   min-height: 0;
+  min-width: 0;
+}
+
+/* 外层只负责开合。列表始终按展开时的可用高度滚动，标题和箭头不占滚动区。 */
+.constellation-legend-scroll {
+  margin-top: 0.4rem;
+  max-height: calc(var(--legend-height) - var(--legend-header) - 2 * var(--space-1) - 2px - 0.4rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 
 .constellation-legend-title {
@@ -1262,9 +1260,20 @@
   background: var(--bg-secondary);
 }
 
+.constellation-legend-toggle::after {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--space-1)) calc(-1 * var(--space-1)) -0.4rem;
+}
+
+@media (pointer: coarse) {
+  .constellation-legend { --legend-header: 28px; }
+}
+
 /* ChevronRight：展开时旋 90° 向下，收起时朝右 */
-.constellation-legend-toggle svg {
-  transition: transform 0.2s ease;
+@media (prefers-reduced-motion: no-preference) {
+  .constellation-legend-body { transition: grid-template-rows 240ms ease; }
+  .constellation-legend-toggle svg { transition: transform 200ms ease; }
 }
 
 .constellation-legend:not(.is-collapsed) .constellation-legend-toggle svg {
@@ -1289,7 +1298,10 @@
   border-radius: var(--radius-sm);
   cursor: pointer;
   transition: var(--transition-base);
+  max-width: 100%;
 }
+
+.constellation-legend-name { overflow-wrap: anywhere; }
 
 .constellation-legend-item:hover {
   color: var(--text-primary);
@@ -1361,6 +1373,6 @@
     font-size: 0.7rem;
   }
   .constellation-legend {
-    max-width: 200px;
+    max-width: min(200px, calc(100% - 2 * var(--space-2)));
   }
 }

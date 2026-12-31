@@ -29,9 +29,31 @@ beforeEach(() => {
   } })
 })
 afterEach(() => {
+  localStorage.removeItem('explore_legend_collapsed')
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   vi.clearAllMocks()
+})
+
+it('收起分类时整个内容区不可操作，再展开保留筛选结果', async () => {
+  openView('mine', '')
+  const toggle = await screen.findByRole('button', { name: '展开分类图例' })
+  const body = document.getElementById(toggle.getAttribute('aria-controls'))
+  expect(body).toHaveAttribute('inert')
+  fireEvent.click(toggle)
+  expect(body).not.toHaveAttribute('inert')
+  const item = body.querySelector('button')
+  fireEvent.click(item)
+  expect(item).toHaveAttribute('aria-pressed', 'false')
+  expect(body).toContainElement(screen.getByRole('button', { name: '显示全部' }))
+  fireEvent.click(toggle)
+  expect(body).toHaveAttribute('inert')
+  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  expect(localStorage.getItem('explore_legend_collapsed')).toBe('1')
+  fireEvent.click(toggle)
+  expect(item).toHaveAttribute('aria-pressed', 'false')
+  fireEvent.click(screen.getByRole('button', { name: '显示全部' }))
+  expect(item).toHaveAttribute('aria-pressed', 'true')
 })
 
 it('文章入口能打开实际图谱节点和相关论文，站内新增节点不发起无效 AI 请求', async () => {

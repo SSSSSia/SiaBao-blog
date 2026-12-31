@@ -11,10 +11,19 @@
 }
 .github-trends:has(.constellation-trending-header[aria-expanded=false]) { width: fit-content; }
 .github-trends:has(~ .constellation-legend:not(.is-collapsed)) { max-height: calc(65% - 22px); }
-.github-trends ~ .constellation-legend:not(.is-collapsed) {
-  max-height: calc(35% - 22px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
+.github-trends ~ .constellation-legend { --legend-height: calc(35cqh - 22px); }
+/* 手机横屏全屏时画布可能只有 150px 高，上下分区会挤掉整个分类列表。 */
+@container (height < 320px) {
+  .constellation-trending.github-trends:has(~ .constellation-legend) {
+    max-height: calc(100% - 2 * var(--space-2));
+    max-width: calc(50% - var(--space-2) - 6px);
+  }
+  .github-trends ~ .constellation-legend {
+    --legend-height: calc(100cqh - 2 * var(--space-2));
+    left: auto;
+    right: var(--space-2);
+    max-width: min(220px, calc(50% - var(--space-2) - 6px));
+  }
 }
 .github-trends .constellation-trending-header { flex: none; min-height: 32px; padding: 4px; }
 .github-trends .constellation-trending-header[aria-expanded=false] svg:last-child { transform: rotate(-90deg); }
@@ -28,6 +37,7 @@
 .github-trends .constellation-trending-tabs { margin: 3px 0 6px; }
 .github-trends .constellation-trending-tab { min-height: 30px; }
 @media (prefers-reduced-motion: no-preference) {
+  .constellation-trending.github-trends { transition: max-height 240ms ease; }
   .github-trends .constellation-trending-tabs { position: relative; }
   .github-trends .constellation-trending-tabs::before {
     content: '';
@@ -52,7 +62,7 @@
   @supports (interpolate-size: allow-keywords) and (transition-behavior: allow-discrete) {
     .constellation-trending.github-trends {
       interpolate-size: allow-keywords;
-      transition: width 230ms cubic-bezier(.22, .61, .36, 1);
+      transition: width 230ms cubic-bezier(.22, .61, .36, 1), max-height 240ms ease;
     }
     .github-trends :is(.trend-history-fold, .constellation-trending-list > li:nth-child(n+11)) {
       min-height: 0;

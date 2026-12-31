@@ -122,6 +122,8 @@
   width: min(310px, calc(100vw - 36px));
   max-height: calc(100dvh - 180px);
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
   background: var(--bg-primary);
   color: var(--text-primary);
   border: 1px solid var(--reading-border);
@@ -142,8 +144,17 @@
   }
   .reading-popover[inert] { transform: translateY(-6px); }
 }
-.reading-setting-row { margin-bottom: 10px; }
-.reading-setting-row button { background-color: var(--bg-secondary); color: var(--text-primary); }
+.reading-setting-row {
+  display: grid;
+  grid-template-columns: 2.5em repeat(3, minmax(0, 1fr));
+  margin-bottom: 10px;
+}
+.reading-setting-row button {
+  padding-inline: 4px;
+  white-space: nowrap;
+  background-color: var(--bg-secondary);
+  color: var(--text-primary);
+}
 .reading-widths { position: relative; }
 .reading-widths .selection-indicator {
   border: 1px solid var(--color-accent);
@@ -152,14 +163,26 @@
 }
 .reading-widths button { position: relative; }
 .article-detail-page .reading-widths button[aria-pressed='true']:not(:disabled) { background: transparent; }
-.reading-setting-row output { font-variant-numeric: tabular-nums; }
-.reading-focus { width: 100%; background: var(--bg-secondary) !important; }
+.reading-setting-row output { text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.reading-popover .reading-focus { width: 100%; background: var(--bg-secondary); }
 .reading-setting-links {
   margin-block: 12px;
   padding: 12px 4px;
   border-block: 1px solid var(--reading-border);
 }
-.reading-popover .reading-clear { color: var(--color-error); width: 100%; }
+.reading-popover > .reading-clear { width: 100%; }
+.reading-clear-confirm { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 0; }
+.reading-popover button.reading-clear {
+  color: color-mix(in srgb, var(--color-error) 82%, var(--text-primary));
+}
+.reading-clear-confirm .reading-clear {
+  border-color: color-mix(in srgb, var(--color-error) 30%, transparent);
+  background: color-mix(in srgb, var(--color-error) 7%, var(--bg-primary));
+}
+.reading-popover button.reading-clear:hover:not(:disabled) {
+  color: color-mix(in srgb, var(--color-error) 78%, var(--text-primary));
+  background: color-mix(in srgb, var(--color-error) 12%, var(--bg-primary));
+}
 .reading-popover p { margin-bottom: 10px; }
 .reading-resume {
   margin-bottom: 24px;
@@ -359,12 +382,6 @@
   .article-detail-page .mobile-toc-toggle { right: 18px; }
   .is-focused .reading-controls { top: 20px; right: 18px; }
   .is-focused .reading-controls > button { padding-inline: 8px; gap: 4px; }
-  .reading-setting-row {
-    display: grid;
-    grid-template-columns: 2.5em repeat(3, minmax(0, 1fr));
-  }
-  .reading-setting-row output { text-align: center; }
-  .reading-clear-confirm { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .article-detail-page .article-content :is(h1, h2) { font-size: 1.4em; }
   .article-detail-page .article-content h3 { font-size: 1.2em; }
   .reading-topline { margin-bottom: 20px; }

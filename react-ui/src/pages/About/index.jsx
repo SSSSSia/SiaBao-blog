@@ -161,48 +161,18 @@ export default function About() {
     loadUserProfile()
   }, [])
 
-  if (loading) {
-    return (
-      <div className="page">
-        <Header />
-        <main className="main">
-          <div className="container">
-            <Loading text="加载中..." />
-          </div>
-        </main>
-        <Footer />
-      </div>
-    )
-  }
-
-  if (!blogger) {
-    return (
-      <div className="page">
-        <Header />
-        <main className="main">
-          <div className="container">
-            <div className="empty-state">
-              <p>用户信息未配置，请在后台设置中添加个人信息</p>
-            </div>
-          </div>
-        </main>
-        <Footer />
-      </div>
-    )
-  }
-
   return (
     <div className='page'>
-      <Toast
-        visible={toast.visible}
-        message={toast.message}
-        onClose={() => setToast({ visible: false, message: '' })}
-      />
       <Header />
-
-      <main className='main'>
-        <div className='container fade-in'>
-          <div className='about-page'>
+      <main className='main about-main' aria-busy={loading}>
+        <div className='container page-reveal'>
+          {loading && <Loading text='加载中...' />}
+          {!loading && !blogger && (
+            <div className='empty-state'>
+              <p>用户信息未配置，请在后台设置中添加个人信息</p>
+            </div>
+          )}
+          {!loading && blogger && <div className='about-page'>
             {/* 个人信息卡片 */}
             <div className='about-card'>
               <div className='about-profile'>
@@ -358,11 +328,15 @@ export default function About() {
                 </div>
               </div>
             </div>
-          </div>
+          </div>}
         </div>
       </main>
-
       <Footer />
+      <Toast
+        visible={toast.visible}
+        message={toast.message}
+        onClose={() => setToast({ visible: false, message: '' })}
+      />
     </div>
   )
 }
