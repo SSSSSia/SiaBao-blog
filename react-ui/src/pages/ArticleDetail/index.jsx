@@ -500,9 +500,11 @@ function ArticlePage({ id, path }) {
     >
       {!loading && <ArticleMetadata article={article} publicPath={publicPath} />}
       <Header />
-      <div className='reading-progress' role='progressbar' aria-label='阅读进度' aria-valuenow={progress}>
-        <span style={{ transform: `scaleX(${progress / 100})` }} />
-      </div>
+      {!loading && (
+        <div className='reading-progress' role='progressbar' aria-label='阅读进度' aria-valuenow={progress}>
+          <span style={{ transform: `scaleX(${progress / 100})` }} />
+        </div>
+      )}
 
       <main className='main article-detail-main'>
         <PageTransition loading={loading} fallback={<div className="container"><ArticleDetailSkeleton /></div>}
