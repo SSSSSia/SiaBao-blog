@@ -1,0 +1,12 @@
+.selection-indicator {
+  position: absolute;
+  inset: 0 auto auto 0;
+  pointer-events: none;
+  transition: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .selection-indicator {
+    transition: transform 230ms cubic-bezier(.2, .75, .25, 1), width 210ms ease, height 210ms ease;
+  }
+}

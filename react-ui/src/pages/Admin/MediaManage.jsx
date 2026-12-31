@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Copy, ImagePlus, RefreshCw, Search, Trash2, X } from 'lucide-react'
 import { mediaApi, uploadImage } from '../../api/upload'
+import SelectionIndicator from '../../components/ui/SelectionIndicator'
 import { confirm } from '../../utils/confirmDialog'
 import { adminToast } from '../../utils/adminToast'
 import './MediaManage.css'
@@ -101,11 +102,14 @@ export default function MediaManage({ onPick, onClose }) {
         }} />
       </div>
       <div className="media-filters">
-        <div className="media-tabs">{tabs.map(([key, label, rows]) =>
-          <button type="button" key={key} aria-pressed={tab === key} onClick={() => { setTab(key); setLimit(24) }}>
-            {label} {rows.length}
-          </button>
-        )}</div>
+        <div className="media-tabs">
+          <SelectionIndicator active={tab} />
+          {tabs.map(([key, label, rows]) =>
+            <button type="button" key={key} aria-pressed={tab === key} onClick={() => { setTab(key); setLimit(24) }}>
+              {label} {rows.length}
+            </button>
+          )}
+        </div>
         <label className="media-search"><Search size={16} />
           <input type="search" aria-label="搜索资源" placeholder="文件名、路径或引用标题" value={query}
             onChange={e => { setQuery(e.target.value); setLimit(24) }} />

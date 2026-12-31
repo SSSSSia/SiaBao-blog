@@ -26,6 +26,53 @@ function click(name) {
 const fill = (name, value) => fireEvent.change(screen.getByLabelText(name), { target: { value } })
 afterEach(() => vi.restoreAllMocks())
 
+it('切换专栏只更新编辑内容，不把编辑框滚到页面顶部', async () => {
+  const save = open([group, { ...group, slug: 'rust', title: 'Rust 学习笔记' }])
+  const nav = await screen.findByRole('navigation', { name: '专栏列表' })
+  const editor = screen.getByLabelText('专栏名称').closest('.sm-editor')
+  editor.scrollIntoView = vi.fn()
+  const rust = screen.getByRole('button', { name: /Rust 学习笔记/ })
+  rust.focus()
+  fireEvent.click(rust)
+  await new Promise(resolve => requestAnimationFrame(resolve))
+  expect(screen.getByLabelText('专栏名称')).toHaveValue('Rust 学习笔记')
+  expect(nav.querySelector('[aria-current]')).toBe(rust)
+  expect(rust).toHaveFocus()
+  expect(editor.scrollIntoView).not.toHaveBeenCalled()
+  expect(save).not.toHaveBeenCalled()
+})
+
+it('选中背景随专栏位置和尺寸变化，切换和排序时复用同一个滑块', async () => {
+  open([group, { ...group, slug: 'rust', title: 'Rust 学习笔记' }])
+  const nav = await screen.findByRole('navigation', { name: '专栏列表' })
+  const marker = nav.querySelector('.selection-indicator')
+  expect(marker).toHaveAttribute('aria-hidden', 'true')
+  const [first, second] = nav.querySelectorAll('button')
+  Object.defineProperties(second, {
+    offsetTop: { value: 98 }, offsetWidth: { value: 220 }, offsetHeight: { value: 76 },
+  })
+  fireEvent.click(second)
+  expect(marker.style.transform).toBe('translate(0px, 98px)')
+  expect(marker.style.width).toBe('220px')
+  expect(marker.style.height).toBe('76px')
+  click('上移专栏')
+  expect(nav.querySelector('[aria-current]')).toBe(first)
+  expect(nav.querySelector('.selection-indicator')).toBe(marker)
+  expect(marker.style.transform).toBe('translate(0px, 0px)')
+})
+
+it('窄屏只横向滚动专栏列表，刚好露出选中项', async () => {
+  open([group, { ...group, slug: 'rust', title: 'Rust 学习笔记' }])
+  const nav = await screen.findByRole('navigation', { name: '专栏列表' })
+  const [first, second] = nav.querySelectorAll('button')
+  Object.defineProperties(nav, { clientWidth: { value: 230 }, scrollWidth: { value: 288 } })
+  Object.defineProperties(second, { offsetLeft: { value: 148 }, offsetWidth: { value: 140 } })
+  fireEvent.click(second)
+  expect(nav.scrollLeft).toBe(58)
+  fireEvent.click(first)
+  expect(nav.scrollLeft).toBe(0)
+})
+
 it('新建后单独存草稿，允许跨专栏添加和排序；发布、下线均按最新版本更新', async () => {
   const save = open()
   await screen.findByDisplayValue('机器学习')

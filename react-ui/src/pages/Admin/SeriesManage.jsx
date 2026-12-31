@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ArrowDown, ArrowUp, ExternalLink, Plus, Search, X } from 'lucide-react'
 import { seriesApi } from '../../api/series'
 import { uploadImage } from '../../api/upload'
 import { confirm } from '../../utils/confirmDialog'
 import { useUnsavedChangesGuard } from '../../hooks/useUnsavedChangesGuard'
+import SelectionIndicator from '../../components/ui/SelectionIndicator'
 import './SeriesManage.css'
 
 const empty = { slug: '', title: '', description: '', cover: '', article_ids: [], published: false }
@@ -82,7 +83,6 @@ function Workspace({ data, reload }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
-  const editor = useRef(null)
   const original = series[index]
   const dirty = !!item && (position !== index || JSON.stringify(original || empty) !== JSON.stringify(item))
   const { confirmLeave } = useUnsavedChangesGuard({
@@ -98,10 +98,7 @@ function Workspace({ data, reload }) {
   }
 
   function switchTo(i, next) {
-    const change = () => {
-      select(i, next)
-      requestAnimationFrame(() => editor.current?.scrollIntoView?.({ block: 'start' }))
-    }
+    const change = () => select(i, next)
     if (dirty) confirmLeave(change, { message: '要放弃当前专栏未保存的改动吗？', confirmText: '放弃修改' })
     else change()
   }
@@ -174,6 +171,7 @@ function Workspace({ data, reload }) {
       {version === 'initial' && <p className="sm-info">已按公开文章试排建议草稿。保存时会保留整份列表，只有主动发布的专栏会出现在前台。</p>}
       <div className="sm-layout">
         <nav aria-label="专栏列表">
+          {rows.length > 0 && <SelectionIndicator active={position} />}
           {rows.map((row, i) => (
             <button type="button" key={i} aria-current={i === position ? 'true' : undefined}
               onClick={() => { if (i !== position) switchTo(series.indexOf(row), row) }}>
@@ -182,7 +180,7 @@ function Workspace({ data, reload }) {
             </button>
           ))}
         </nav>
-        {item ? <div className="sm-editor" ref={editor}>
+        {item ? <div className="sm-editor">
           <div className="sm-toolbar">
             <strong>{item.published ? '已发布' : '草稿'}</strong>
             {dirty && <small>未保存</small>}
