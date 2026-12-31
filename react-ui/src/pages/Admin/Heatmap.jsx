@@ -48,7 +48,7 @@ const DAY_LABELS = [
 
 export default function Heatmap({ data = {}, year, years = [], onYearChange }) {
   const [hoveredDate, setHoveredDate] = useState(null)
-  const [tooltipPos, setTooltipPos] = useState({ x: 0, y: 0 })
+  const [tooltip, setTooltip] = useState(null)
 
   // 年份视图：从该年 1 月 1 日所在周（周日对齐，与原实现一致）铺满到 12 月 31 日
   const activeYear = year || dayjs().year()
@@ -118,19 +118,20 @@ export default function Heatmap({ data = {}, year, years = [], onYearChange }) {
   // 鼠标事件处理 — 使用 clientX/clientY，配合 position: fixed
   const handleCellEnter = useCallback((day, e) => {
     setHoveredDate(day)
-    setTooltipPos({ x: e.clientX, y: e.clientY })
+    if (day.count) setTooltip({ date: day.date, x: e.clientX, y: e.clientY })
   }, [])
 
   const handleCellMove = useCallback((e) => {
-    setTooltipPos({ x: e.clientX, y: e.clientY })
+    const { clientX: x, clientY: y } = e
+    setTooltip(current => current && { ...current, x, y })
   }, [])
 
   const handleMouseLeave = useCallback(() => {
     setHoveredDate(null)
   }, [])
 
-  // 当前悬停日期的数据
-  const hoveredDayData = hoveredDate ? (data[hoveredDate.date] || null) : null
+  // 移出时保留上次的内容与坐标，让提示在原位淡出。
+  const hoveredDayData = tooltip && data[tooltip.date]
 
   return (
     <div className="heatmap-section">
@@ -218,7 +219,7 @@ export default function Heatmap({ data = {}, year, years = [], onYearChange }) {
               fill={getColor(day.count, hoveredDate?.date === day.date)}
               className="heatmap-cell"
               onMouseEnter={(e) => handleCellEnter(day, e)}
-              onMouseMove={handleCellMove}
+              onMouseMove={day.count ? handleCellMove : undefined}
               onMouseLeave={handleMouseLeave}
               style={{ cursor: day.count > 0 ? 'pointer' : 'default' }}
             />
@@ -227,18 +228,19 @@ export default function Heatmap({ data = {}, year, years = [], onYearChange }) {
       </svg>
 
       {/* Tooltip — position: fixed，始终在光标上方 12px */}
-      {hoveredDate && hoveredDayData && (
+      {hoveredDayData && (
         <div
           className="heatmap-tooltip"
+          aria-hidden={hoveredDate?.date !== tooltip.date}
           style={{
             position: 'fixed',
-            left: `${tooltipPos.x}px`,
-            top: `${tooltipPos.y - 12}px`,
+            left: `${tooltip.x}px`,
+            top: `${tooltip.y - 12}px`,
             transform: 'translate(-50%, -100%)',
           }}
         >
           <div className="heatmap-tooltip-date">
-            {dayjs(hoveredDate.date).format('YYYY年M月D日')}
+            {dayjs(tooltip.date).format('YYYY年M月D日')}
           </div>
           <div className="heatmap-tooltip-count">
             发布了 {hoveredDayData.count} 篇文章

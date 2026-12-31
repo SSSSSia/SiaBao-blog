@@ -4,6 +4,7 @@ import { articleApi } from '../../api/articles'
 import { exploreApi, streamNodeInsight } from '../../api/explore'
 import { draw } from './constellation/render'
 import Constellation from './Constellation'
+import HoverTooltip from './constellation/HoverTooltip'
 
 vi.mock('./constellation/render', () => ({ resolveEdgeNodes: vi.fn(), draw: vi.fn() }))
 vi.mock('../../api/explore', () => ({ exploreApi: { getGraph: vi.fn() }, streamNodeInsight: vi.fn() }))
@@ -34,6 +35,18 @@ afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   vi.clearAllMocks()
+})
+
+it('离开节点后保留提示内容供淡出，快速切换时复用浮层并更新内容', () => {
+  const { rerender } = render(<HoverTooltip node={{ id: 'Rust' }} x={20} y={30} />)
+  const tip = screen.getByRole('tooltip')
+  rerender(<HoverTooltip node={null} x={20} y={30} />)
+  expect(screen.queryByRole('tooltip')).toBeNull()
+  expect(tip).toHaveTextContent('Rust')
+  rerender(<HoverTooltip node={{ id: 'RAG' }} x={60} y={40} />)
+  expect(screen.getByRole('tooltip')).toBe(tip)
+  expect(tip).toHaveTextContent('RAG')
+  expect(tip).toHaveStyle({ left: '60px', top: '40px' })
 })
 
 it('我的知识图谱不显示分类栏或筛选入口，旧图例偏好不影响文章和概念', async () => {

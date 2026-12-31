@@ -1,0 +1,18 @@
+.reveal-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr;
+  transition: none;
+}
+
+.reveal-panel > div { min-height: 0; overflow: hidden; }
+.reveal-panel[inert] { grid-template-rows: 0fr; opacity: 0; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .reveal-panel {
+    transition: grid-template-rows 180ms cubic-bezier(.22, .61, .36, 1), opacity 180ms ease;
+  }
+  @starting-style {
+    .reveal-panel { grid-template-rows: 0fr; opacity: 0; }
+  }
+}

@@ -18,6 +18,38 @@
   gap: var(--space-5);
 }
 
+.about-toast {
+  position: fixed;
+  top: 100px;
+  left: 50%;
+  z-index: 1000;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 12px 24px;
+  overflow-wrap: anywhere;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 500;
+  background: rgba(0, 0, 0, 0.8);
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  backdrop-filter: blur(10px);
+  pointer-events: none;
+  transition: none;
+}
+.about-toast svg { flex: none; color: #4ade80; }
+.about-toast[aria-hidden='true'] { opacity: 0; visibility: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  .about-toast {
+    transition: opacity 160ms ease, transform 190ms cubic-bezier(.22, .61, .36, 1), visibility 190ms;
+  }
+  .about-toast[aria-hidden='true'] { transform: translate(-50%, -7px); }
+}
+
 /* ===================================
    卡片样式
    =================================== */

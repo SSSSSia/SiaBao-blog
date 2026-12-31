@@ -285,7 +285,16 @@
   border-radius: var(--radius-sm);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
   pointer-events: none;
-  animation: fadeIn 0.15s ease-out;
+  transition: none;
+}
+.constellation-tooltip[aria-hidden='true'] { opacity: 0; visibility: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  .constellation-tooltip {
+    transition: opacity 140ms ease, visibility 140ms;
+  }
+  @starting-style {
+    .constellation-tooltip { opacity: 0; }
+  }
 }
 
 .constellation-tooltip-title {

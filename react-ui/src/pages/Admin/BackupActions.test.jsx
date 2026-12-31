@@ -44,7 +44,16 @@ it('先确认私有仓库，取消不提交，提交后只轮询直至核验通�
   expect(requests).toEqual([[endpoint, 'GET', 'Bearer backup-test', undefined]])
   vi.useFakeTimers()
   click('立即备份')
-  await act(async () => { click('确认备份') })
+  const dialog = screen.getByRole('dialog')
+  let finish
+  const finished = new Promise(resolve => { finish = resolve })
+  dialog.getAnimations = () => [{ transitionProperty: 'transform', finished }]
+  click('确认备份')
+  click('确认备份')
+  expect(dialog).toHaveAttribute('inert')
+  expect(requests.filter(call => call[1] === 'POST')).toHaveLength(0)
+  await act(async () => { finish() })
+  expect(dialog).not.toBeInTheDocument()
   expect(button('备份中…')).toBeDisabled()
   expect(button('下载备份')).toBeDisabled()
   expect(screen.getByText('任务进行中')).toBeVisible()

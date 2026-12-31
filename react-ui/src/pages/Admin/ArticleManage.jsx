@@ -22,6 +22,7 @@ import { toast } from 'react-toastify'
 import { adminToast } from '../../utils/adminToast'
 import Pagination from '../../components/common/Pagination'
 import Select from '../../components/ui/Select'
+import RevealPanel from '../../components/ui/RevealPanel'
 import { useDebounce } from '../../hooks/useDebounce'
 import { useMobilePanel } from '../../hooks/useMobilePanel'
 import './ArticleManage.css'
@@ -685,7 +686,7 @@ function ArticleManage() {
         ) : (
           /* 只要有数据就渲染表格（即使在更新中，也靠上面的蒙层提示） */
           <>
-            {selectedIds.size > 0 && (
+            <RevealPanel>{selectedIds.size > 0 && (
               <div className='batch-toolbar'>
                 <span className='batch-count'>
                   已选中 {selectedIds.size} 篇
@@ -741,7 +742,7 @@ function ArticleManage() {
                   </button>
                 </div>
               </div>
-            )}
+            )}</RevealPanel>
             <table className='article-table'>
               <thead>
                 <tr>

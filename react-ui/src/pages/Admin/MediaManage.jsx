@@ -13,7 +13,7 @@ const empty = { items: [], trash: [] }
 const date = value => new Date(value).toLocaleDateString('zh-CN')
 
 function ImagePreview({ item, onClose, onPurge }) {
-  const { dialogProps, dismiss } = useModalDialog(onClose, onPurge ? '.media-cancel' : undefined)
+  const { dialogProps, dismiss, closeWith } = useModalDialog(onClose, onPurge ? '.media-cancel' : undefined)
   return (
     <dialog {...dialogProps} className={'preview-dialog media-preview' + (onPurge ? ' media-purge' : '')}
       aria-label={onPurge ? '永久删除图片' : '图片预览'}>
@@ -26,7 +26,10 @@ function ImagePreview({ item, onClose, onPurge }) {
         <p>此操作无法撤销，请确认本机草稿和外部网站不再使用这张图片。</p>
         <div className="media-purge-actions">
           <button type="button" className="media-cancel" onClick={dismiss}>取消</button>
-          <button type="button" className="media-danger" onClick={() => { if (dismiss()) onPurge() }}>确认永久删除</button>
+          <button type="button" className="media-danger" onClick={() => closeWith(() => {
+            onClose()
+            onPurge()
+          })}>确认永久删除</button>
         </div>
       </>}
     </dialog>

@@ -15,14 +15,49 @@ import './MarkdownEditor.css'
 const MediaManage = lazy(() => import('../../pages/Admin/MediaManage'))
 
 function MediaPicker({ pick, close }) {
-  const { dialogProps, dismiss } = useModalDialog(close)
+  const { dialogProps, dismiss, closeWith } = useModalDialog(close)
+  const choose = row => closeWith(() => {
+    pick(row.url, '图片')
+    close()
+  })
   return (
-    <dialog {...dialogProps} className="preview-dialog media-picker" aria-label="选择已有图片">
+    <dialog {...dialogProps} className="motion-dialog media-picker" aria-label="选择已有图片">
       <Suspense fallback={<p>加载图片库…</p>}>
-        <MediaManage onPick={row => { pick(row.url, '图片'); close() }} onClose={dismiss} />
+        <MediaManage onPick={choose} onClose={dismiss} />
       </Suspense>
     </dialog>
   )
+}
+
+function MobilePreview({ children, onClose }) {
+  const { dialogProps, dismiss } = useModalDialog(onClose, '.fullscreen-preview-close')
+  return (
+    <dialog {...dialogProps} className="motion-dialog fullscreen-preview-modal" aria-label="预览文章">
+      <div className="fullscreen-preview-header">
+        <span>预览</span>
+        <button type="button" className="fullscreen-preview-close" onClick={dismiss} aria-label="关闭预览"><X size={20} /></button>
+      </div>
+      <div className="fullscreen-preview-content">{children}</div>
+    </dialog>
+  )
+}
+
+// 大纲和站内链接在收起时立即停止交互，短暂保留原内容用于退场。
+function useWritingPanel(initial) {
+  const [active, setActive] = useState(initial)
+  const [leaving, setLeaving] = useState(null)
+  useEffect(() => {
+    if (!leaving) return
+    const timer = setTimeout(() => setLeaving(null), 160)
+    return () => clearTimeout(timer)
+  }, [leaving])
+
+  function change(next) {
+    if (!active && !next) return
+    setLeaving(!next && window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches ? active : null)
+    setActive(next)
+  }
+  return [active, change, leaving]
 }
 
 const formatting = [
@@ -47,23 +82,24 @@ export default function MarkdownEditor({
   const [showPreview, setShowPreview] = useState(false)
   const [full, setFull] = useState(false)
   const [picker, setPicker] = useState(false)
-  const [outline, setOutline] = useState(false)
+  const [outline, setOutline, leavingOutline] = useWritingPanel(false)
   const [synced, setSynced] = useState(true)
   const [mobile, setMobile] = useState(() => window.innerWidth <= 768)
-  const [suggestion, setSuggestion] = useState(null)
+  const [suggestion, setSuggestion, leavingSuggestion] = useWritingPanel(null)
   const [selected, setSelected] = useState(0)
   const [preview, setPreview] = useState(null)
-  const previewClose = useRef(null)
   const textareaRef = useRef(null)
   const previewRef = useRef(null)
   const dropZoneRef = useRef(null)
   const fileInputRef = useRef(null)
   const debouncedContent = useDebounce(content, 350)
   const catalog = usePublicCatalog(!!suggestion)
-  const matches = suggestion ? (catalog.data?.articles || []).filter(row =>
-    row.id !== articleId && (row.title + ' ' + row.slug).toLowerCase().includes(suggestion.query)
+  const displayed = suggestion || leavingSuggestion
+  const matches = displayed ? (catalog.data?.articles || []).filter(row =>
+    row.id !== articleId && (row.title + ' ' + row.slug).toLowerCase().includes(displayed.query)
   ).slice(0, 8) : []
-  const headings = useMemo(() => outline ? outlineOf(content).headings : [], [outline, content])
+  const showOutline = outline || leavingOutline
+  const headings = useMemo(() => showOutline ? outlineOf(content).headings : [], [showOutline, content])
   const count = useMemo(() => content.replace(/\s/g, '').length, [content])
   const minutes = useMemo(() => estimateReadingTime(content), [content])
   const mobilePreview = mobile && showPreview
@@ -75,12 +111,11 @@ export default function MarkdownEditor({
     return () => window.removeEventListener('resize', resize)
   }, [])
   useEffect(() => {
-    if (!full && !mobilePreview) return
-    if (mobilePreview) previewClose.current?.focus({ preventScroll: true })
+    if (!full) return
     const overflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     return () => { document.body.style.overflow = overflow }
-  }, [full, mobilePreview])
+  }, [full])
   useEffect(() => {
     if (!showPreview || !debouncedContent) return
     let cancelled = false
@@ -126,14 +161,13 @@ export default function MarkdownEditor({
   }
   const closePreview = () => {
     setShowPreview(false)
-    textareaRef.current?.focus({ preventScroll: true })
+    requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }))
   }
   const keyDown = event => {
-    if (picker || event.nativeEvent.isComposing) return
+    if (picker || mobilePreview || event.nativeEvent.isComposing) return
     const key = event.key
     if (key === 'Escape') {
       if (suggestion) setSuggestion(null)
-      else if (mobilePreview) closePreview()
       else if (outline && mobile) setOutline(false)
       else if (full) setFull(false)
       else setOutline(false)
@@ -283,7 +317,7 @@ export default function MarkdownEditor({
         e.target.value = ''
       }} />
       <div className="editor-container">
-        {outline && <nav className="writing-outline" aria-label="正文大纲">
+        {showOutline && <nav className="writing-outline" aria-label="正文大纲" inert={!outline} aria-hidden={!outline}>
           <h4>正文大纲</h4>
           {!headings.length && <p>用 # 书写章节标题</p>}
           {headings.map(h => <button type="button" key={h.offset}
@@ -312,14 +346,15 @@ export default function MarkdownEditor({
             className="editor-textarea"
             aria-autocomplete="list"
             aria-controls={suggestion ? 'writing-matches' : undefined}
-            aria-activedescendant={matches[selected] ? 'writing-match-' + selected : undefined}
+            aria-activedescendant={suggestion && matches[selected] ? 'writing-match-' + selected : undefined}
           />
-          {suggestion && <div id="writing-matches" role="listbox" aria-label="插入站内文章" className="writing-matches">
+          {displayed && <div id="writing-matches" role="listbox" aria-label="插入站内文章" className="writing-matches"
+            inert={!suggestion} aria-hidden={!suggestion}>
             {catalog.isFetching && <p>正在读取文章…</p>}
             {!matches.length && !catalog.isFetching && <p>{catalog.isError ? '无法读取文章目录' : '没有匹配的文章'}</p>}
             {matches.map((row, i) => (
               <button type="button" role="option" key={row.id} id={'writing-match-' + i} aria-selected={i === selected}
-                onClick={() => link(row)}>{row.title}</button>
+                onClick={() => suggestion && link(row)}>{row.title}</button>
             ))}
           </div>}
         </div>
@@ -333,13 +368,7 @@ export default function MarkdownEditor({
         <span className="upload-hint">{full && saveStatus ? saveStatus : '输入 [[ 引用文章'}</span>
       </div>
       {picker && <MediaPicker pick={insertImage} close={() => setPicker(false)} />}
-      {mobilePreview && <div className="fullscreen-preview-modal" role="dialog" aria-modal="true" aria-label="预览文章">
-        <div className="fullscreen-preview-header">
-          <span className="fullscreen-preview-title">预览</span>
-          <button type="button" ref={previewClose} className="fullscreen-preview-close" onClick={closePreview} aria-label="关闭预览"><X size={20} /></button>
-        </div>
-        <div className="fullscreen-preview-content">{renderPreview()}</div>
-      </div>}
+      {mobilePreview && <MobilePreview onClose={closePreview}>{renderPreview()}</MobilePreview>}
     </div>
   )
 }

@@ -9,6 +9,8 @@ import { confirm } from '../../utils/confirmDialog'
 import { useUnsavedChangesGuard } from '../../hooks/useUnsavedChangesGuard'
 import { generateTempArticleId, isTempArticleId } from '../../utils/image'
 import MarkdownEditor from '../../components/article/MarkdownEditor'
+import { ConfirmModal } from '../../components/ui/ConfirmDialog'
+import RevealPanel from '../../components/ui/RevealPanel'
 import { EditorSkeleton } from '../../components/ui/Skeleton'
 import { useArticleRecovery } from './useArticleRecovery'
 import { publicationChecks, publicationExcerpt, publicationFieldErrors } from './publicationChecks'
@@ -632,7 +634,7 @@ function ArticleEditor({ id }) {
           )}
         </div>
 
-        {review?.form === formData && (
+        <RevealPanel>{review?.form === formData && (
           <section className="publish-review" aria-label="发布前检查" role="alert">
             <h3>发布前请核对</h3>
             <ul>{review.warnings.map(text => <li key={text}>{text}</li>)}</ul>
@@ -641,7 +643,7 @@ function ArticleEditor({ id }) {
               <button type="button" className="btn btn-primary" disabled={busy} onClick={() => handleSave('published', true)}>仍然发布</button>
             </div>
           </section>
-        )}
+        )}</RevealPanel>
         {saveError && <p role='alert' className='error-message'>{saveError}</p>}
         <div className='form-actions'>
           <button
@@ -669,25 +671,14 @@ function ArticleEditor({ id }) {
       </form>
 
       {showAISummaryModal && (
-        <div className='navigation-block-modal'>
-          <div className='navigation-block-content'>
-            <h3>AI摘要已生成</h3>
-            <div className='ai-summary-preview'>
-              {generatedSummary}
-            </div>
-            <div className='navigation-block-actions'>
-              <button className='btn' onClick={handleCancelAISummary}>
-                取消
-              </button>
-              <button
-                className='btn btn-primary'
-                onClick={handleApplyAISummary}
-              >
-                应用摘要
-              </button>
-            </div>
-          </div>
-        </div>
+        <ConfirmModal
+          title="AI摘要已生成"
+          message={<span className="ai-summary-preview">{generatedSummary}</span>}
+          cancelText="取消"
+          confirmText="应用摘要"
+          onCancel={handleCancelAISummary}
+          onConfirm={handleApplyAISummary}
+        />
       )}
     </div>
   )

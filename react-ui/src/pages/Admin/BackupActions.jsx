@@ -1,21 +1,20 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { CloudUpload, Download } from 'lucide-react'
 import { backupApi } from '../../api/backup'
+import { useModalDialog } from '../../hooks/useModalDialog'
 
 function BackupConfirm({ remote, cancel, submit }) {
-  const dialog = useRef(null)
+  const { dialogProps, dismiss, closeWith } = useModalDialog(cancel, 'button')
   const id = useId()
-  useEffect(() => { dialog.current.showModal() }, [])
   return (
-    <dialog className="ops-backup-confirm" ref={dialog} aria-labelledby={id} aria-describedby={id + '-body'}
-      onClose={cancel}>
+    <dialog {...dialogProps} className="motion-dialog ops-backup-confirm" aria-labelledby={id} aria-describedby={id + '-body'}>
       <h3 id={id}>{remote ? '备份到 GitHub？' : '下载到本机？'}</h3>
       <p id={id + '-body'}>{remote
         ? '将服务器上的博客内容同步到 GitHub，包含草稿等私有数据。请确认服务器配置的内容仓库为私有仓库。'
         : '将服务器上的博客内容打包为 ZIP 下载到本机。文件包含草稿等私有数据，请妥善保管。此操作不会同步到 GitHub。'}</p>
       <div className="ops-backup-buttons">
-        <button type="button" onClick={() => dialog.current.close()}>取消</button>
-        <button type="button" onClick={() => { dialog.current.close(); submit() }}>
+        <button type="button" onClick={dismiss}>取消</button>
+        <button type="button" onClick={() => closeWith(submit)}>
           {remote ? '确认备份' : '确认下载'}
         </button>
       </div>
@@ -83,6 +82,7 @@ export default function BackupActions({ open, revision, onSettled }) {
   }, [active, running, syncing, revision, retry, onSettled])
 
   async function submit() {
+    setIntent('')
     const remote = intent === 'remote'
     if (!intent || busy || (remote && !canSync)) return
     setSending(intent)

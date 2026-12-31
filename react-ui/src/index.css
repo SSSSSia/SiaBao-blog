@@ -166,17 +166,17 @@ a:hover::after {
 /* ===================================
    4. 全局过渡
    =================================== */
-/* 分享、图片和图表预览沿用相同的遮罩。全屏画布仅淡入淡出。 */
-.preview-dialog { transition: none; }
+/* 预览与操作确认共用开合过渡，抽屉和全屏画布可单独指定偏移。 */
+:is(.preview-dialog, .motion-dialog) { transition: none; }
 @media (prefers-reduced-motion: no-preference) {
-  .preview-dialog { transition: opacity 180ms ease, transform 180ms cubic-bezier(.22, .61, .36, 1); }
-  .preview-dialog::backdrop { transition: opacity 180ms ease; }
+  :is(.preview-dialog, .motion-dialog) { transition: opacity 180ms ease, transform 180ms cubic-bezier(.22, .61, .36, 1); }
+  :is(.preview-dialog, .motion-dialog)::backdrop { transition: opacity 180ms ease; }
   @starting-style {
-    .preview-dialog[open] { opacity: 0; transform: var(--preview-offset, translateY(8px) scale(.99)); }
-    .preview-dialog[open]::backdrop { opacity: 0; }
+    :is(.preview-dialog, .motion-dialog)[open] { opacity: 0; transform: var(--preview-offset, translateY(8px) scale(.99)); }
+    :is(.preview-dialog, .motion-dialog)[open]::backdrop { opacity: 0; }
   }
-  .preview-dialog[inert] { opacity: 0; transform: var(--preview-offset, translateY(5px) scale(.995)); }
-  .preview-dialog[inert]::backdrop { opacity: 0; }
+  :is(.preview-dialog, .motion-dialog)[inert] { opacity: 0; transform: var(--preview-offset, translateY(5px) scale(.995)); }
+  :is(.preview-dialog, .motion-dialog)[inert]::backdrop { opacity: 0; }
 }
 
 /* 原生折叠区根据实际内容高度开合，不支持该特性的浏览器仍沿用原生行为。 */

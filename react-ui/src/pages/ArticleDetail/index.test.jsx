@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import ArticleDetail from './index'
+import { ReadingResume } from './ReadingControls'
 import { seriesApi } from '../../api/series'
 import { readPosition, savePosition, setArticleRead } from '../../utils/readingLibrary'
 
@@ -177,6 +178,30 @@ describe('文章详情', () => {
     expect(screen.queryByText('内部草稿')).toBeNull()
     const graph = within(screen.getByRole('navigation', { name: '文章相关概念' }))
     expect(graph.getByRole('link', { name: '写作' })).toHaveAttribute('href', '/explore?select=tag%3A%E5%86%99%E4%BD%9C')
+  })
+
+  it.each([true, false])('仅手动关闭续读条时折叠，允许动效为 %s', (allowMotion) => {
+    const onContinue = vi.fn()
+    const onDismiss = vi.fn()
+    const motion = {}
+    const { container } = render(
+      <ReadingResume position={{ fraction: 0.4 }} onContinue={onContinue} onDismiss={onDismiss} />,
+    )
+    const banner = container.querySelector('.reading-resume')
+    banner.animate = vi.fn(() => motion)
+    vi.stubGlobal('matchMedia', () => ({ matches: allowMotion }))
+    fireEvent.click(screen.getByRole('button', { name: /继续阅读/ }))
+    expect(onContinue).toHaveBeenCalledOnce()
+    expect(banner.animate).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '关闭续读提示' }))
+    if (allowMotion) {
+      expect(banner.inert).toBe(true)
+      expect(onDismiss).not.toHaveBeenCalled()
+      motion.onfinish()
+    } else {
+      expect(banner.animate).not.toHaveBeenCalled()
+    }
+    expect(onDismiss).toHaveBeenCalledOnce()
   })
 
   it('读至正文末尾自动标为已读，移除旧续读提示，可手动恢复为未读', async () => {
@@ -370,7 +395,10 @@ describe('文章详情', () => {
     await user.click(readingButton('清除本机阅读数据'))
     expect(readingButton('取消')).toHaveFocus()
     expect(readingButton('确认清除')).toHaveAccessibleDescription(/本浏览器全部收藏/)
+    const warning = screen.getByText(/将清除本浏览器全部收藏/).closest('.reading-clear-warning')
+    expect(warning).not.toHaveAttribute('inert')
     await user.keyboard('{Enter}')
+    expect(warning).toHaveAttribute('inert')
     expect(readingButton('清除本机阅读数据')).toHaveFocus()
     expect(readingButton('宽版')).toHaveAttribute('aria-pressed', 'true')
     expect(screen.queryByText('确认清除')).not.toBeInTheDocument()

@@ -30,14 +30,15 @@ export function useModalDialog(onClose, initialFocus) {
     }
   }, [initialFocus])
 
-  function dismiss() {
+  // 确认与取消共用退场逻辑，只有第一次选择的回调会执行。
+  function closeWith(callback) {
     const node = dialog.current
     if (!node || node.hasAttribute('inert')) return false
     node.setAttribute('inert', '')
     const finish = () => {
       if (dialog.current !== node) return
       node.close?.()
-      onClose?.()
+      callback?.()
     }
     // 键盘、点击遮罩与关闭按钮共用同一次退出。无过渡时同步结束。
     const exit = node.getAnimations?.().find(animation =>
@@ -46,6 +47,10 @@ export function useModalDialog(onClose, initialFocus) {
     if (exit) exit.finished.then(finish, finish)
     else finish()
     return true
+  }
+
+  function dismiss() {
+    return closeWith(onClose)
   }
 
   function cancel(event) {
@@ -60,5 +65,5 @@ export function useModalDialog(onClose, initialFocus) {
     if (!event.defaultPrevented && !event.nativeEvent.isComposing) cancel(event)
   }
 
-  return { dialog, dismiss, dialogProps: { ref: dialog, onCancel: cancel, onKeyDown: handleKey } }
+  return { dialog, dismiss, closeWith, dialogProps: { ref: dialog, onCancel: cancel, onKeyDown: handleKey } }
 }

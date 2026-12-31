@@ -1,5 +1,6 @@
 .media-page { margin: 0 auto; max-width: 1320px; color: var(--text-primary); font-size: .9rem; }
-.media-page :is(h1, h2) { margin: 0 auto 0 0; font-size: clamp(1.45rem, 3vw, 2.1rem); }
+.media-page :is(h1, h2) { margin: 0 auto 0 0; }
+.media-top h2 { font-size: clamp(1.45rem, 3vw, 2.1rem); }
 .media-page button, .media-dialog-close {
   border: 1px solid var(--border-color, #ddd);
   color: var(--text-primary);
@@ -99,7 +100,7 @@
   .media-purge-actions { grid-column: 1 / -1; margin-top: 4px; }
 }
 @media (max-width: 640px) {
-  .media-top h1, .media-top h2 { font-size: 1.25rem; }
+  .media-top h2 { font-size: 1.25rem; }
   .media-top { gap: 5px; }
   .media-search, .media-tabs { width: 100%; min-width: 0; }
   .media-tabs { display: grid; grid-template-columns: repeat(2, 1fr); }
@@ -109,4 +110,8 @@
   .media-picker { padding: 12px; }
   .media-picker .media-tabs { grid-template-columns: repeat(3, 1fr); }
   .media-picker .media-tabs button { padding: 4px; font-size: .8125rem; }
+}
+@media (max-width: 360px) {
+  .media-top .media-upload { padding-inline: 4px; }
+  .media-top .media-upload svg { display: none; }
 }

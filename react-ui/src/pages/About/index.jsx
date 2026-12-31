@@ -12,62 +12,6 @@ import { siteConfigApi } from '../../api/siteConfig'
 import { getImageUrl } from '../../utils/image'
 import './About.css'
 
-// Toast 提示组件
-function Toast({ message, visible, onClose }) {
-  useEffect(() => {
-    if (visible) {
-      const timer = setTimeout(onClose, 2000)
-      return () => clearTimeout(timer)
-    }
-  }, [visible, onClose])
-
-  if (!visible) return null
-
-  return (
-    <div
-      style={{
-        position: 'fixed',
-        top: '100px',
-        left: '50%',
-        transform: 'translateX(-50%)',
-        zIndex: '1000',
-        animation: 'slideDown 0.3s ease-out',
-      }}
-    >
-      <div
-        style={{
-          background: 'rgba(0, 0, 0, 0.8)',
-          color: '#fff',
-          padding: '12px 24px',
-          borderRadius: '8px',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '8px',
-          fontSize: '14px',
-          fontWeight: '500',
-          boxShadow: '0 4px 12px rgba(0, 0, 0, 0.15)',
-          backdropFilter: 'blur(10px)',
-        }}
-      >
-        <Check size={16} style={{ color: '#4ade80' }} />
-        {message}
-      </div>
-      <style>{`
-        @keyframes slideDown {
-          from {
-            opacity: 0;
-            transform: translate(-50%, -20px);
-          }
-          to {
-            opacity: 1;
-            transform: translate(-50%, 0);
-          }
-        }
-      `}</style>
-    </div>
-  )
-}
-
 function GiteeIcon({ size = 20 }) {
   return (
     <svg
@@ -98,6 +42,12 @@ export default function About() {
   const showToast = (message) => {
     setToast({ visible: true, message })
   }
+
+  useEffect(() => {
+    if (!toast.visible) return
+    const timer = setTimeout(() => setToast({ ...toast, visible: false }), 2000)
+    return () => clearTimeout(timer)
+  }, [toast])
 
   // 兼容的复制到剪贴板函数
   const copyToClipboard = async (text) => {
@@ -332,11 +282,10 @@ export default function About() {
         </div>
       </main>
       <Footer />
-      <Toast
-        visible={toast.visible}
-        message={toast.message}
-        onClose={() => setToast({ visible: false, message: '' })}
-      />
+      <div className='about-toast' role='status' aria-hidden={!toast.visible}>
+        <Check size={16} aria-hidden='true' />
+        <span>{toast.message}</span>
+      </div>
     </div>
   )
 }

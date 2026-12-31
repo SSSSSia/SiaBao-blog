@@ -149,7 +149,19 @@
   pointer-events: none;
   white-space: nowrap;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  animation: heatmapTooltipIn 0.12s ease-out;
+  transition: none;
+}
+
+.heatmap-tooltip[aria-hidden="true"] {
+  opacity: 0;
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .heatmap-tooltip { transition: opacity 120ms ease, visibility 120ms; }
+  @starting-style {
+    .heatmap-tooltip { opacity: 0; }
+  }
 }
 
 .heatmap-tooltip-date {
@@ -175,15 +187,6 @@
 
 .heatmap-tooltip-list li:last-child {
   margin-bottom: 0;
-}
-
-@keyframes heatmapTooltipIn {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
 }
 
 .heatmap-legend {

@@ -1,5 +1,51 @@
-/* ===================================
-   确认对话框样式
-   使用与导航拦截对话框相同的模态框样式
-   样式定义在 ArticleEdit.css 中
-   =================================== */
+.navigation-block-content::backdrop { background: rgb(0 0 0 / 50%); }
+
+.navigation-block-content {
+  margin: auto;
+  color: var(--text-primary);
+  background: var(--bg-primary);
+  border: 1px solid var(--bg-tertiary);
+  border-radius: var(--radius-sm);
+  padding: min(6vw, var(--space-5));
+  max-width: 450px;
+  max-height: 90dvh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  width: 90%;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
+}
+
+.navigation-block-content h3 {
+  font-size: 1.25rem;
+  font-weight: 500;
+  color: var(--text-primary);
+  margin-bottom: var(--space-3);
+}
+
+.navigation-block-content p {
+  color: var(--text-secondary);
+  line-height: 1.6;
+  margin-bottom: var(--space-5);
+}
+
+.navigation-block-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  justify-content: flex-end;
+}
+
+.navigation-block-actions .btn {
+  min-width: 100px;
+}
+
+.navigation-block-actions .btn-primary {
+  background: var(--bg-tertiary);
+  border-color: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+.navigation-block-actions .btn-primary:hover {
+  background: var(--bg-primary);
+  border-color: var(--text-secondary);
+}

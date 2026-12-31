@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { History, X } from 'lucide-react'
 import { articleApi } from '../../api/articles'
 import { confirm } from '../../utils/confirmDialog'
+import RevealPanel from '../../components/ui/RevealPanel'
 import './ArticleVersions.css'
 
 const labels = { title: '标题', category: '分类', tags: '标签', excerpt: '摘要', publishedAt: '发布时间', content: '正文' }
@@ -107,7 +108,7 @@ export default function ArticleVersions({ id, current, version, recovery, fromAr
           }, { confirmText: '删除本机草稿' })}>删除</button>
         </div>
       ))}
-      {(list || choice) && <section aria-label="版本比较" className="version-compare">
+      <RevealPanel>{(list || choice) && <section aria-label="版本比较" className="version-compare">
         <div className="version-tools">
           <h3>{choice ? '比较版本 · ' + date(choice.at) : '最近 30 个历史版本'}</h3>
           <button type="button" disabled={busy} aria-label="关闭版本比较" onClick={close}><X size={18} /></button>
@@ -124,7 +125,7 @@ export default function ArticleVersions({ id, current, version, recovery, fromAr
           <Differences current={current} candidate={choice.form} />
           <button type="button" className="btn btn-primary" disabled={disabled || busy} onClick={apply}>恢复到编辑区</button>
         </>}
-      </section>}
+      </section>}</RevealPanel>
     </div>
   )
 }

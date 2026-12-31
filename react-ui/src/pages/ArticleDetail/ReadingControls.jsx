@@ -108,14 +108,22 @@ export function ReadingControls({ settings, setSettings, focused, setFocused, on
   }, [open, focused, setFocused])
 
   useLayoutEffect(() => {
+    let observer
     if (open && (confirm || wasConfirming.current)) {
       // 在两步操作之间保留键盘焦点，横屏时只滚动设置面板。
       const action = clearAction.current
       action.focus({ preventScroll: true })
       const panel = action.closest('.reading-popover')
       panel.scrollTop = panel.scrollHeight
+      if (confirm && window.ResizeObserver) {
+        observer = new ResizeObserver(() => {
+          if (document.activeElement === action) panel.scrollTop = panel.scrollHeight
+        })
+        observer.observe(panel.querySelector('.reading-clear-warning'))
+      }
     }
     wasConfirming.current = confirm
+    return () => observer?.disconnect()
   }, [open, confirm])
 
   const clear = () => {
@@ -180,14 +188,16 @@ export function ReadingControls({ settings, setSettings, focused, setFocused, on
           <Link to='/articles?library=favorites'>我的收藏</Link>
           <Link to='/articles?library=later'>稍后读列表</Link>
         </div>
-        {confirm ? (
-          <>
+        <div className='reading-clear-warning' inert={!confirm} aria-hidden={!confirm}>
+          <div>
             <p id='reading-clear-warning'>将清除本浏览器全部收藏、稍后读、阅读进度、已读标记与字号宽度设置。</p>
-            <div className='reading-setting-row reading-clear-confirm'>
-              <button ref={clearAction} onClick={() => setConfirm(false)}>取消</button>
-              <button className='reading-clear' aria-describedby='reading-clear-warning' onClick={clear}>确认清除</button>
-            </div>
-          </>
+          </div>
+        </div>
+        {confirm ? (
+          <div className='reading-setting-row reading-clear-confirm'>
+            <button ref={clearAction} onClick={() => setConfirm(false)}>取消</button>
+            <button className='reading-clear' aria-describedby='reading-clear-warning' onClick={clear}>确认清除</button>
+          </div>
         ) : (
           <button ref={clearAction} className='reading-clear' onClick={() => setConfirm(true)}>清除本机阅读数据</button>
         )}
@@ -198,12 +208,26 @@ export function ReadingControls({ settings, setSettings, focused, setFocused, on
 
 export function ReadingResume({ position, onContinue, onDismiss }) {
   if (!position) return null
+
+  // 仅手动关闭时折叠，继续阅读时必须立即按最终正文位置计算滚动距离。
+  const dismiss = (event) => {
+    const banner = event.currentTarget.closest('.reading-resume')
+    if (!banner.animate || !window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches) {
+      return onDismiss()
+    }
+    banner.inert = true
+    const motion = banner.animate([
+      { height: `${banner.offsetHeight}px` },
+      { height: '0px', marginBottom: 0, paddingBlock: 0, opacity: 0 },
+    ], { duration: 190, easing: 'cubic-bezier(.22, .61, .36, 1)', fill: 'forwards' })
+    motion.onfinish = motion.oncancel = () => { if (banner.isConnected) onDismiss() }
+  }
   return (
     <div className='reading-resume'>
       <button onClick={onContinue}>
         <BookOpen size={16} />继续阅读 · 上次读到 {Math.round(position.fraction * 100)}%
       </button>
-      <button aria-label='关闭续读提示' onClick={onDismiss}><X size={16} /></button>
+      <button aria-label='关闭续读提示' onClick={dismiss}><X size={16} /></button>
     </div>
   )
 }

@@ -366,9 +366,7 @@ export default function Constellation({ view = 'mine' }) {
         />
 
         {/* 悬停浮层（仅 hover 设备） */}
-        {showHoverTip && (
-          <HoverTooltip node={hoveredNode} x={tipPos.x} y={tipPos.y} />
-        )}
+        <HoverTooltip node={showHoverTip ? hoveredNode : null} x={tipPos.x} y={tipPos.y} />
 
         {/* 上升榜侧栏 */}
         {trends && meta && meta.githubEnabled !== false && (

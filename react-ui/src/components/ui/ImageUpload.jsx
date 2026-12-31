@@ -6,6 +6,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { Upload, X, Image as ImageIcon } from 'lucide-react'
 import uploadApi from '../../api/upload'
+import { adminToast } from '../../utils/adminToast'
 import { getImageUrl } from '../../utils/image'
 import './ImageUpload.css'
 
@@ -30,13 +31,13 @@ export default function ImageUpload({ value, onChange, accept = 'image/*' }) {
 
     // 检查文件类型
     if (!file.type.startsWith('image/')) {
-      alert('请选择图片文件')
+      adminToast.saveError('请选择图片文件')
       return
     }
 
     // 检查文件大小（5MB）
     if (file.size > 5 * 1024 * 1024) {
-      alert('图片大小不能超过 5MB')
+      adminToast.saveError('图片大小不能超过 5MB')
       return
     }
 
@@ -62,7 +63,7 @@ export default function ImageUpload({ value, onChange, accept = 'image/*' }) {
       }
     } catch (error) {
       console.error('上传失败:', error)
-      alert('上传失败，请重试')
+      adminToast.saveError('上传失败，请重试')
       // 恢复原来的预览
       setPreview(value ? getImageUrl(value) : '')
     } finally {
