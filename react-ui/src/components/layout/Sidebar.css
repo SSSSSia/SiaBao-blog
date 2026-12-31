@@ -1,7 +1,7 @@
 .sidebar {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  --sidebar-gap: 1rem;
   min-width: 0;
   padding: 1rem;
   border: 1px solid var(--bg-tertiary);
@@ -52,15 +52,26 @@
 .sidebar-find input::placeholder { color: var(--text-secondary); }
 .sidebar-find button { justify-content: center; width: 32px; height: 32px; }
 
-.sidebar-section + .sidebar-section {
+.sidebar-slot {
+  position: relative;
+  display: flow-root;
+  flex: none;
+  overflow: clip;
+  overflow-clip-margin: 3px;
+}
+.sidebar-leaving { position: absolute; inset-inline: 0; pointer-events: none; }
+.sidebar-leaving .sidebar-choice { position: absolute; }
+.sidebar-find ~ .sidebar-slot .sidebar-section,
+.sidebar-slot:has(.sidebar-section) + .sidebar-slot .sidebar-section { margin-top: var(--sidebar-gap); }
+.sidebar-slot:has(.sidebar-section) + .sidebar-slot .sidebar-section {
   border-top: 1px solid var(--bg-tertiary);
-  padding-top: .9rem;
+  padding-top: var(--sidebar-divider-space, .9rem);
 }
 .sidebar-heading { gap: .75rem; }
 .sidebar-heading h3 { flex: 1; margin: 0; font-size: .96rem; font-weight: 600; }
 .sidebar .sidebar-title {
   width: 100%;
-  min-height: 30px;
+  min-height: 32px;
   gap: .5rem;
   padding: 0;
   text-align: left;
@@ -117,14 +128,14 @@
   border-radius: 5px;
 }
 .sidebar-choice::after { display: none; }
-.sidebar-list .sidebar-choice {
+.sidebar-slot:where([data-kind="category"]) .sidebar-choice {
   min-height: 35px;
   justify-content: space-between;
   background: var(--bg-secondary);
 }
 .sidebar-name { min-width: 0; overflow-wrap: anywhere; }
 .sidebar-count { flex: none; }
-.sidebar-tags .sidebar-choice {
+.sidebar-slot:where([data-kind="tag"]) .sidebar-choice {
   min-height: 31px;
   font-size: .8rem;
   border: 1px solid var(--bg-tertiary);
@@ -135,10 +146,13 @@
   color: var(--text-primary);
 }
 .sidebar .sidebar-choice[aria-pressed="true"] {
+  background: transparent;
   border-color: transparent;
   color: var(--color-white);
   font-weight: 500;
 }
+/* 平移会创建新的层叠上下文，选中文字仍需在滑动高亮上方。 */
+.sidebar li:has(> [aria-pressed="true"]) { position: relative; z-index: 2; }
 .sidebar .sidebar-marker {
   position: absolute;
   inset: 0 auto auto 0;
@@ -171,12 +185,11 @@
   .sidebar .sidebar-choice, .sidebar .sidebar-more, .sidebar .sidebar-clear, .sidebar .sidebar-title,
   .sidebar-find, .sidebar-find button { min-height: 44px; }
   .sidebar-find input { font-size: 1rem; }
-  .sidebar-tags .sidebar-choice { font-size: .875rem; }
+  .sidebar-slot:where([data-kind="tag"]) .sidebar-choice { font-size: .875rem; }
   .sidebar-list, .sidebar-tags { margin-top: .4rem; gap: .45rem; }
   .sidebar .sidebar-choice { padding-inline: .65rem; }
 }
 
 @media (max-width: 1024px) {
-  .main-sidebar .sidebar { gap: .25rem; padding: .5rem 1rem; }
-  .main-sidebar .sidebar-section + .sidebar-section { padding-top: .25rem; }
+  .main-sidebar .sidebar { --sidebar-gap: .25rem; --sidebar-divider-space: .25rem; padding: .5rem 1rem; }
 }

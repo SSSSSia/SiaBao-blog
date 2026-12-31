@@ -5,22 +5,98 @@ import './Sidebar.css'
 
 const limits = { category: 8, tag: 10 }
 
+// 旧按钮随筛选同步卸载，只在独立的非交互层里淡出文字和计数。
+function fadeRemoved(layer, last, next) {
+  for (const [item, pos] of last.positions) {
+    if (next.positions.has(item)) continue
+    const copy = document.createElement('span')
+    copy.className = 'sidebar-choice'
+    copy.append(...Array.from(item.firstElementChild.children, span => span.cloneNode(true)))
+    Object.assign(copy.style, {
+      left: pos.x + 'px', top: pos.y + 'px', width: pos.width + 'px', height: pos.height + 'px',
+    })
+    layer.append(copy)
+  }
+  if (!layer.childElementCount) return
+  layer.style.top = last.top + 'px'
+  const fade = layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 115, easing: 'ease-out' })
+  fade.onfinish = () => layer.replaceChildren()
+  return () => {
+    fade.onfinish = null
+    fade.cancel()
+    layer.replaceChildren()
+  }
+}
+
+// 联动筛选、清空和展开更多都会改变整组的自然高度。只在可见内容变化时比较布局。
+function useGroupMotion(visible, canExpand, open) {
+  const slot = useRef(null)
+  const previous = useRef(null)
+  const signature = JSON.stringify([canExpand, ...visible.map(item => [item.name, item.count])])
+  useLayoutEffect(() => {
+    const group = slot.current
+    const last = previous.current
+    // 快速反向切换时，先读出画面中间值，再取消旧动画、测量新布局。
+    const start = last?.motion?.playState === 'running' ? group.getBoundingClientRect().height : last?.height
+    last?.motion?.cancel()
+    previous.current = null
+    if (!open || !group.animate || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+
+    const layout = { positions: new Map() }
+    const list = group.querySelector('ul')
+    let clearFade
+    const measure = () => {
+      const { width, height } = group.getBoundingClientRect()
+      layout.width = width
+      layout.height = height
+      if (!list) return
+      layout.top = list.offsetTop
+      for (const item of list.children) {
+        if (item.classList.contains('sidebar-marker')) continue
+        layout.positions.set(item, {
+          x: item.offsetLeft, y: item.offsetTop, width: item.offsetWidth, height: item.offsetHeight,
+        })
+      }
+    }
+    measure()
+    previous.current = layout
+    if (layout.width && last?.width === layout.width) {
+      const timing = { duration: 230, easing: 'cubic-bezier(.2,.75,.25,1)' }
+      if (Math.abs(start - layout.height) > .5) {
+        layout.motion = group.animate([{ height: start + 'px' }, { height: layout.height + 'px' }], timing)
+      }
+      clearFade = fadeRemoved(group.querySelector('.sidebar-leaving'), last, layout)
+      for (const [item, pos] of layout.positions) {
+        const old = last.positions.get(item)
+        if (!old) {
+          item.animate([{ opacity: 0, translate: '0 4px' }, { opacity: 1, translate: '0 0' }], timing)
+        } else if (pos.x !== old.x || pos.y !== old.y) {
+          item.animate([{ translate: `${old.x - pos.x}px ${old.y - pos.y}px` }, { translate: '0 0' }], timing)
+        }
+      }
+    }
+    // 换行、字体加载或手动折叠后的高度变化只更新快照，不触发新一轮过渡。
+    if (!window.ResizeObserver) return clearFade
+    const observer = new ResizeObserver(() => {
+      if (layout.motion?.playState !== 'running') measure()
+    })
+    observer.observe(group)
+    return () => {
+      observer.disconnect()
+      clearFade?.()
+    }
+  }, [signature, open])
+  return slot
+}
+
 // 标签会换行，分类也会因另一组筛选而重新排序。每组高亮跟随选项的实际位置。
 function useChoiceMotion(selected, open, expanded, items) {
   const list = useRef(null)
-  const previousHeight = useRef(null)
   useLayoutEffect(() => {
     const root = list.current
     if (!root || !open) return
-    const region = root.parentElement
-    const start = previousHeight.current
-    previousHeight.current = null
-    if (start && region.animate && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      region.getAnimations().forEach(motion => motion.cancel())
-      region.animate([{ height: start + 'px' }, { height: region.scrollHeight + 'px' }],
-        { duration: 220, easing: 'cubic-bezier(.2,.75,.25,1)' })
-    }
-    const choice = root.querySelector('[aria-pressed="true"]')
+    // 平移中的 li 自身会成为按钮的定位容器，直接量 li 相对列表的位置。
+    const choice = root.querySelector('[aria-pressed="true"]')?.parentElement
     if (!choice) return
     const update = () => {
       root.style.setProperty('--choice-x', choice.offsetLeft + 'px')
@@ -35,10 +111,7 @@ function useChoiceMotion(selected, open, expanded, items) {
     observer.observe(choice)
     return () => observer.disconnect()
   }, [selected, open, expanded, items])
-  function measure() {
-    previousHeight.current = list.current.parentElement.getBoundingClientRect().height
-  }
-  return { list, measure }
+  return list
 }
 
 function FilterGroup({ kind, items, selected, onChange, searching }) {
@@ -52,7 +125,7 @@ function FilterGroup({ kind, items, selected, onChange, searching }) {
   const Icon = category ? FolderOpen : Tag
   const limit = limits[kind]
   const open = searching || !collapsed
-  const { list, measure } = useChoiceMotion(selected, open, expanded, items)
+  const list = useChoiceMotion(selected, open, expanded, items)
   const canExpand = !searching && items.length > limit
   const visible = canExpand && !expanded ? items.slice(0, limit) : [...items]
 
@@ -62,9 +135,9 @@ function FilterGroup({ kind, items, selected, onChange, searching }) {
     if (active) visible.pop()
     visible.unshift(active || { name: selected, count: 0 })
   }
-  if (!visible.length) return null
+  const slot = useGroupMotion(visible, canExpand, open)
 
-  return (
+  const section = visible.length > 0 && (
     <section className="sidebar-section" aria-label={title}>
       <div className="sidebar-heading">
         <h3>
@@ -112,10 +185,7 @@ function FilterGroup({ kind, items, selected, onChange, searching }) {
           {canExpand && (
             <button type="button" className="sidebar-more" aria-expanded={expanded}
               aria-label={expanded ? '收起' + title : '展开全部' + title}
-              onClick={() => {
-                measure()
-                setExpanded(!expanded)
-              }}>
+              onClick={() => setExpanded(!expanded)}>
               {expanded ? '收起' : '展开其余 ' + (items.length - limit) + ' 个'}
               <ChevronDown size={14} className="sidebar-chevron" aria-hidden="true" />
             </button>
@@ -123,6 +193,12 @@ function FilterGroup({ kind, items, selected, onChange, searching }) {
         </div>
       </div>
     </section>
+  )
+  return (
+    <div className="sidebar-slot" data-kind={kind} ref={slot}>
+      <div className="sidebar-leaving" aria-hidden="true" inert />
+      {section}
+    </div>
   )
 }
 

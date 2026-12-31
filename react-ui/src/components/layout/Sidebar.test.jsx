@@ -11,6 +11,52 @@ function panel(selection = {}) {
   return onChange
 }
 
+it('另一组条件变化时平滑调整高度，中途清除从当前高度继续，不重播相同内容', () => {
+  let inFlight = false
+  const animate = vi.fn(frames => ({
+    get playState() { return inFlight ? 'running' : 'finished' },
+    cancel() { if (frames[0].height) inFlight = false },
+  }))
+  const initial = Element.prototype.animate
+  Element.prototype.animate = animate
+  const bounds = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function () {
+    const height = inFlight ? 115 : this.querySelectorAll('button.sidebar-choice').length * 20
+    return { width: 280, height }
+  })
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  try {
+    const renderPanel = labels => <Sidebar categories={categories} tags={labels} onChange={vi.fn()} />
+    const { rerender } = render(renderPanel(tags))
+    const heights = () => animate.mock.calls.filter(([frames]) => frames[0].height).map(([frames]) => frames.map(f => f.height))
+    expect(heights()).toEqual([])
+    rerender(renderPanel(tags.slice(0, 2)))
+    expect(heights()).toEqual([['200px', '40px']])
+    expect(screen.queryByLabelText('筛选标签 Tag2')).toBeNull()
+    const leaving = document.querySelector('[data-kind="tag"] .sidebar-leaving')
+    expect(leaving).toHaveAttribute('inert')
+    expect(leaving).toHaveTextContent('#Tag2')
+    expect(leaving.querySelector('button, a')).toBeNull()
+    rerender(renderPanel(tags.slice(0, 2)))
+    expect(heights()).toHaveLength(1)
+    inFlight = true
+    rerender(renderPanel(tags))
+    expect(heights().at(-1)).toEqual(['115px', '200px'])
+    expect(leaving).toBeEmptyDOMElement()
+    rerender(renderPanel([]))
+    expect(heights().at(-1)).toEqual(['200px', '0px'])
+    expect(screen.queryByRole('region', { name: '标签' })).toBeNull()
+    vi.stubGlobal('matchMedia', () => ({ matches: true }))
+    rerender(renderPanel(tags.slice(0, 3)))
+    expect(heights()).toHaveLength(3)
+    expect(leaving).toBeEmptyDOMElement()
+  } finally {
+    bounds.mockRestore()
+    if (initial) Element.prototype.animate = initial
+    else delete Element.prototype.animate
+    vi.unstubAllGlobals()
+  }
+})
+
 it('分类和标签可分别切换，折叠期间移除选项的键盘焦点', () => {
   panel({ category: '分类1', tag: 'Tag2' })
   for (const [name, item] of [['分类', '分类1'], ['标签', 'Tag2']]) {

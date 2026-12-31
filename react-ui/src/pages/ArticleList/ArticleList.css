@@ -281,10 +281,10 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     border: none;
-    gap: .65rem;
+    --sidebar-gap: .65rem;
+    --sidebar-divider-space: .55rem;
     padding-bottom: 1.5rem;
   }
-  .archive-drawer .sidebar-section + .sidebar-section { padding-top: .55rem; }
   .archive-drawer-actions {
     display: grid;
     grid-template-columns: 1fr 1.7fr;
