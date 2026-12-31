@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Check, ChevronUp, Link2, List, X } from 'lucide-react'
 import { copyText } from './articleContent'
+import { useMobilePanel } from '../../hooks/useMobilePanel'
 
 function followHeading(panel, animate) {
   const list = panel.querySelector('.toc-list')
@@ -31,8 +32,9 @@ function followHeading(panel, animate) {
 
 export default function ArticleOutline({ headings, current, progress, publicPath }) {
   const { pathname, search } = useLocation()
-  const [mobileOpen, setMobileOpen] = useState(false)
+  const [mobileOpen, setMobileOpen, mobile] = useMobilePanel(1024)
   const [collapsed, setCollapsed] = useState(false)
+  const hidden = mobile && !mobileOpen
   const [feedback, setFeedback] = useState(null)
   const sidebar = useRef(null)
   const scroller = useRef(null)
@@ -43,13 +45,13 @@ export default function ArticleOutline({ headings, current, progress, publicPath
   useEffect(() => () => clearTimeout(timer.current), [])
 
   useLayoutEffect(() => {
-    if (!collapsed) return followHeading(scroller.current, true)
-  }, [current, collapsed, mobileOpen, headings])
+    if (!collapsed && !hidden) return followHeading(scroller.current, true)
+  }, [current, collapsed, hidden, headings])
 
   useLayoutEffect(() => {
     const panel = scroller.current
     const list = panel.querySelector('.toc-list')
-    if (collapsed) {
+    if (collapsed || hidden) {
       delete list.dataset.tracking
       return
     }
@@ -57,7 +59,7 @@ export default function ArticleOutline({ headings, current, progress, publicPath
     observer?.observe(panel)
     observer?.observe(list)
     return () => observer?.disconnect()
-  }, [collapsed])
+  }, [collapsed, hidden])
 
   useEffect(() => {
     if (!mobileOpen) return
@@ -81,7 +83,12 @@ export default function ArticleOutline({ headings, current, progress, publicPath
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [mobileOpen])
+  }, [mobileOpen, setMobileOpen])
+
+  function dismiss() {
+    setMobileOpen(false)
+    toggle.current?.focus({ preventScroll: true })
+  }
 
   const copy = async (id) => {
     const url = new URL(publicPath || pathname, window.location.origin)
@@ -103,10 +110,10 @@ export default function ArticleOutline({ headings, current, progress, publicPath
       </button>
       <div
         className={`mobile-toc-overlay ${mobileOpen ? 'mobile-toc-overlay-open' : ''}`}
-        onClick={() => setMobileOpen(false)} aria-hidden='true'
+        onClick={dismiss} aria-hidden='true'
       />
       <aside
-        id='article-outline' aria-label='文章目录' ref={sidebar}
+        id='article-outline' aria-label='文章目录' ref={sidebar} inert={hidden}
         className={`article-toc-wrapper ${mobileOpen ? 'article-toc-wrapper-mobile-open' : ''}`}
       >
         <div className='article-toc'>
@@ -123,7 +130,7 @@ export default function ArticleOutline({ headings, current, progress, publicPath
             </button>
             <button
               ref={closeButton} className='mobile-toc-close' aria-label='关闭目录'
-              onClick={() => { setMobileOpen(false); toggle.current?.focus() }}
+              onClick={dismiss}
             >
               <X size={18} />
             </button>

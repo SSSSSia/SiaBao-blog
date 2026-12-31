@@ -1,7 +1,8 @@
 import { Link, useLocation } from 'react-router-dom'
 import { Menu, Moon, Search, Sun, X } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTheme } from '../../hooks/useTheme'
+import { useMobilePanel } from '../../hooks/useMobilePanel'
 import QuickSearch from './QuickSearch'
 import './Header.css'
 
@@ -54,21 +55,25 @@ export default function Header() {
   const dark = theme === 'dark'
   const themeAction = dark ? '切换到浅色模式' : '切换到深色模式'
   const location = useLocation()
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [mobileMenuOpen, setMobileMenuOpen, mobile] = useMobilePanel(768)
+  const menuButton = useRef(null)
   const [searchOpen, setSearchOpen] = useState(false)
   const lastFocus = useRef(null)
   const searchButton = useRef(null)
 
-  function openSearch() {
-    lastFocus.current = document.activeElement
+  const openSearch = useCallback(() => {
+    lastFocus.current = mobileMenuOpen ? menuButton.current : document.activeElement
     setMobileMenuOpen(false)
     setSearchOpen(true)
-  }
+  }, [mobileMenuOpen, setMobileMenuOpen])
 
   useEffect(() => {
     function shortcut(event) {
       if (event.isComposing || event.defaultPrevented) return
-      if (event.key === 'Escape') setMobileMenuOpen(false)
+      if (event.key === 'Escape' && mobileMenuOpen) {
+        setMobileMenuOpen(false)
+        menuButton.current?.focus({ preventScroll: true })
+      }
       if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'k') {
         event.preventDefault()
         if (!searchOpen && !document.querySelector('dialog[open]')) openSearch()
@@ -76,7 +81,7 @@ export default function Header() {
     }
     document.addEventListener('keydown', shortcut)
     return () => document.removeEventListener('keydown', shortcut)
-  }, [searchOpen])
+  }, [searchOpen, mobileMenuOpen, setMobileMenuOpen, openSearch])
 
   const toggleMobileMenu = () => {
     setMobileMenuOpen((prev) => !prev)
@@ -98,7 +103,8 @@ export default function Header() {
           SiaBao
         </Link>
 
-        <nav className={`header-nav ${mobileMenuOpen ? 'header-nav-open' : ''}`}>
+        <nav id="site-nav" className={`header-nav ${mobileMenuOpen ? 'header-nav-open' : ''}`}
+          inert={mobile && !mobileMenuOpen}>
           {navLinks.map((link) => (
             <Link
               key={link.path}
@@ -127,7 +133,9 @@ export default function Header() {
           </button>
           <button
             className='header-mobile-toggle'
+            ref={menuButton}
             onClick={toggleMobileMenu}
+            aria-controls='site-nav'
             aria-expanded={mobileMenuOpen}
             aria-label='切换菜单'
           >

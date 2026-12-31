@@ -236,8 +236,19 @@
     max-height: 100%;
     height: 100dvh;
     overflow: hidden;
+    transition: none;
   }
   .archive-drawer::backdrop { background: rgb(0 0 0 / 46%); }
+  @media (prefers-reduced-motion: no-preference) {
+    .archive-drawer { transition: transform 260ms cubic-bezier(.22, .61, .36, 1); }
+    .archive-drawer::backdrop { transition: opacity 220ms ease; }
+    @starting-style {
+      .archive-drawer[open] { transform: translateX(100%); }
+      .archive-drawer[open]::backdrop { opacity: 0; }
+    }
+    .archive-drawer[inert] { transform: translateX(100%); }
+    .archive-drawer[inert]::backdrop { opacity: 0; }
+  }
   .archive-drawer-body {
     height: 100%;
     display: grid;

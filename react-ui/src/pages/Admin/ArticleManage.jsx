@@ -23,6 +23,7 @@ import { adminToast } from '../../utils/adminToast'
 import Pagination from '../../components/common/Pagination'
 import Select from '../../components/ui/Select'
 import { useDebounce } from '../../hooks/useDebounce'
+import { useMobilePanel } from '../../hooks/useMobilePanel'
 import './ArticleManage.css'
 
 const STATUS_OPTIONS = [
@@ -54,7 +55,7 @@ function ArticleManage() {
   })
   const [downloadStatus, setDownloadStatus] = useState({ downloading: null })
   const [featuredSavingId, setFeaturedSavingId] = useState(null)
-  const [filtersCollapsed, setFiltersCollapsed] = useState(false) // 筛选器折叠状态
+  const [filtersCollapsed, setFiltersCollapsed] = useMobilePanel(768)
   const [selectedIds, setSelectedIds] = useState(new Set()) // 当前页勾选的文章 id
   const [reviewing, setReviewing] = useState(false)
   const reviewRequest = useRef(null)
@@ -593,6 +594,7 @@ function ArticleManage() {
             onClick={() => setFiltersCollapsed(!filtersCollapsed)}
             type='button'
             aria-expanded={!filtersCollapsed}
+            aria-controls='article-filters'
             aria-label='切换筛选器'
           >
             <span>筛选器</span>
@@ -603,57 +605,55 @@ function ArticleManage() {
           </button>
         </div>
 
-        <div
-          className={`filter-content ${
-            filtersCollapsed ? 'filter-content-collapsed' : ''
-          }`}
-        >
-          <div className='filter-group'>
-          <label>状态</label>
-          <Select
-            value={filters.status}
-            options={STATUS_OPTIONS}
-            ariaLabel='状态'
-            onChange={(value) =>
-              setFilters((prev) => ({ ...prev, status: value }))
-            }
-          />
-        </div>
+        <div id='article-filters' className='filter-content' inert={filtersCollapsed} aria-hidden={filtersCollapsed}>
+          <div className='filter-fields'>
+            <div className='filter-group'>
+              <label>状态</label>
+              <Select
+                value={filters.status}
+                options={STATUS_OPTIONS}
+                ariaLabel='状态'
+                onChange={(value) =>
+                  setFilters((prev) => ({ ...prev, status: value }))
+                }
+              />
+            </div>
 
-        <div className='filter-group'>
-          <label>分类</label>
-          <Select
-            value={filters.category}
-            options={categoryOptions}
-            ariaLabel='分类'
-            onChange={(value) =>
-              setFilters((prev) => ({ ...prev, category: value }))
-            }
-          />
-        </div>
+            <div className='filter-group'>
+              <label>分类</label>
+              <Select
+                value={filters.category}
+                options={categoryOptions}
+                ariaLabel='分类'
+                onChange={(value) =>
+                  setFilters((prev) => ({ ...prev, category: value }))
+                }
+              />
+            </div>
 
-        <div className='filter-group filter-search'>
-          <Search size={16} />
-          <input
-            type='text'
-            placeholder='搜索标题或摘要'
-            value={filters.keyword}
-            onChange={(event) =>
-              setFilters((prev) => ({ ...prev, keyword: event.target.value }))
-            }
-            className='filter-input'
-          />
-        </div>
+            <div className='filter-group filter-search'>
+              <Search size={16} />
+              <input
+                type='text'
+                placeholder='搜索标题或摘要'
+                value={filters.keyword}
+                onChange={(event) =>
+                  setFilters((prev) => ({ ...prev, keyword: event.target.value }))
+                }
+                className='filter-input'
+              />
+            </div>
 
-        <div className='filter-group page-size-group'>
-          <label>每页条数</label>
-          <Select
-            value={pagination.pageSize}
-            options={PAGE_SIZE_OPTIONS}
-            ariaLabel='每页条数'
-            onChange={(size) => handlePageSizeChange(size)}
-          />
-        </div>
+            <div className='filter-group page-size-group'>
+              <label>每页条数</label>
+              <Select
+                value={pagination.pageSize}
+                options={PAGE_SIZE_OPTIONS}
+                ariaLabel='每页条数'
+                onChange={(size) => handlePageSizeChange(size)}
+              />
+            </div>
+          </div>
         </div>
       </div>
 

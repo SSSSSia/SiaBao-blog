@@ -423,6 +423,7 @@
 /* 目录 */
 .article-toc-wrapper {
   position: sticky;
+  transition: none;
   top: 80px;
   align-self: start;
   max-height: calc(100vh - 100px);
@@ -553,13 +554,15 @@
     background: rgba(0, 0, 0, 0.5);
     opacity: 0;
     visibility: hidden;
-    transition: opacity 0.3s ease, visibility 0.3s ease;
+    pointer-events: none;
+    transition: none;
     z-index: 95;
   }
 
   .mobile-toc-overlay-open {
     opacity: 1;
     visibility: visible;
+    pointer-events: auto;
   }
 
   .article-toc-wrapper {
@@ -572,7 +575,8 @@
     background: var(--bg-primary);
     border-left: 1px solid var(--bg-tertiary);
     transform: translateX(100%);
-    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    visibility: hidden;
+    pointer-events: none;
     z-index: 100;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
@@ -580,6 +584,8 @@
 
   .article-toc-wrapper-mobile-open {
     transform: translateX(0);
+    visibility: visible;
+    pointer-events: auto;
   }
 
   .mobile-toc-close {
@@ -610,8 +616,11 @@
     height: 100%;
   }
 
-  .article-toc-wrapper:not(.article-toc-wrapper-mobile-open) {
-    display: none;
+  @media (prefers-reduced-motion: no-preference) {
+    .article-toc-wrapper:is([inert], .article-toc-wrapper-mobile-open) {
+      transition: transform 260ms cubic-bezier(.22, .61, .36, 1), visibility 260ms;
+    }
+    .mobile-toc-overlay { transition: opacity 260ms ease, visibility 260ms; }
   }
 
   .article-detail-grid {

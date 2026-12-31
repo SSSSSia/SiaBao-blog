@@ -17,7 +17,7 @@ function outline(current) {
 }
 
 function setup(reduce = false) {
-  vi.stubGlobal('matchMedia', () => ({ matches: reduce }))
+  vi.stubGlobal('matchMedia', query => ({ matches: reduce && query.includes('reduced-motion') }))
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   const { rerender } = render(outline(''))
   const list = screen.getByRole('list')
@@ -82,13 +82,18 @@ it('减少动态效果时直接跟随，折叠时暂停跟随且不允许聚焦�
 })
 
 it('小屏目录折叠后键盘循环跳过隐藏链接，Esc 回到入口', () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
   render(outline('body'))
   const entry = screen.getByRole('button', { name: '切换目录' })
+  const panel = document.getElementById('article-outline')
+  expect(panel).toHaveAttribute('inert')
   fireEvent.click(entry)
+  expect(panel).not.toHaveAttribute('inert')
   const toggle = screen.getByRole('button', { name: '折叠目录' })
   fireEvent.click(toggle)
   fireEvent.keyDown(toggle, { key: 'Tab', shiftKey: true })
   expect(screen.getByRole('button', { name: '关闭目录' })).toHaveFocus()
   fireEvent.keyDown(document, { key: 'Escape' })
   expect(entry).toHaveFocus()
+  expect(panel).toHaveAttribute('inert')
 })

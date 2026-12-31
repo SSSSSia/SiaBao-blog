@@ -95,12 +95,9 @@
 }
 
 /* 筛选器内容区域 */
-.filter-content {
+.filter-content,
+.filter-fields {
   display: contents;
-}
-
-.filter-content-collapsed {
-  display: none;
 }
 
 .filter-group {
@@ -365,22 +362,46 @@
   /* 显示筛选器折叠按钮 */
   .filter-toggle-row {
     display: block;
+    margin-bottom: 0;
   }
 
   /* 筛选器折叠面板 */
   .article-filters {
     flex-direction: column;
-    gap: var(--space-2);
+    gap: 0;
   }
 
   .filter-content {
+    display: grid;
+    grid-template-rows: 1fr;
+    transition: none;
+  }
+
+  .filter-fields {
+    min-height: 0;
+    overflow: clip;
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
   }
 
-  .filter-content-collapsed {
-    display: none;
+  .filter-fields > :first-child { margin-top: var(--space-3); }
+
+  /* 保留自定义下拉菜单超出筛选区的空间。 */
+  .filter-content:not([inert]) .filter-fields:is(:focus-within, :has(.admin-select-menu)) {
+    overflow: visible;
+  }
+
+  .filter-content[inert] {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    visibility: hidden;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .filter-content {
+      transition: grid-template-rows 250ms cubic-bezier(.22, .61, .36, 1), opacity 180ms ease, visibility 250ms;
+    }
   }
 
   .filter-group {

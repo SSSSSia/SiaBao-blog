@@ -116,6 +116,21 @@ it('搜索和文章详情属于同一栏目，标签页无选中项，回到有�
   expect(animate).not.toHaveBeenCalled()
 })
 
+it('手机菜单滑出时立即停用链接，Esc 将焦点还给菜单按钮', () => {
+  mobile = true
+  mount()
+  const toggle = screen.getByLabelText('切换菜单')
+  fireEvent.click(toggle)
+  const nav = screen.getByRole('navigation')
+  expect(nav).not.toHaveAttribute('inert')
+  link('文章').focus()
+  fireEvent.keyDown(document, { key: 'Escape' })
+  expect(nav).toHaveAttribute('inert')
+  expect(toggle).toHaveFocus()
+  fireEvent.click(toggle)
+  expect(nav).not.toHaveAttribute('inert')
+})
+
 it.each(['减少动态效果', '手机抽屉'])('%s 下保留导航和当前页语义，禁用横向滑动', mode => {
   reduced = mode === '减少动态效果'
   mobile = !reduced

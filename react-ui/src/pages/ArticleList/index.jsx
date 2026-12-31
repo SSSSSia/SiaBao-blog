@@ -11,6 +11,7 @@ import Pagination from '../../components/ui/Pagination'
 import Loading from '../../components/ui/Loading'
 import { articleMatchPath, rememberSearch } from '../../utils/searchHistory'
 import { useReadingLibrary } from '../../utils/readingLibrary'
+import { useModalDialog } from '../../hooks/useModalDialog'
 import useArticleResults, { monthLabel } from './useArticleResults'
 import { filterArticles } from './filters'
 import useListPosition from './useListPosition'
@@ -28,24 +29,10 @@ const LIBRARIES = [
 ]
 
 function FilterDrawer({ source, selection, onApply, onClose }) {
-  const dialog = useRef(null)
+  const { dialog, dismiss } = useModalDialog(onClose)
   const [draft, setDraft] = useState(selection)
   const { categories, tags, articles } = useMemo(() => filterArticles(source, draft), [source, draft])
   const changed = draft.category !== selection.category || draft.tag !== selection.tag
-
-  useEffect(() => {
-    const node = dialog.current
-    const opener = document.activeElement
-    if (node.showModal) node.showModal()
-    else node.setAttribute('open', '')
-    const previous = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.body.style.overflow = previous
-      node.close?.()
-      opener?.focus({ preventScroll: true })
-    }
-  }, [])
 
   useEffect(() => {
     const resize = () => {
@@ -56,19 +43,22 @@ function FilterDrawer({ source, selection, onApply, onClose }) {
   }, [onClose])
 
   return (
-    <dialog className="archive-drawer" ref={dialog} aria-label="筛选面板" onCancel={onClose}
-      onClick={event => { if (event.target === dialog.current) onClose() }}>
+    <dialog className="archive-drawer" ref={dialog} aria-label="筛选面板"
+      onCancel={event => { event.preventDefault(); dismiss() }}
+      onClick={event => { if (event.target === dialog.current) dismiss() }}>
       <div className="archive-drawer-body">
         <div className="archive-drawer-head">
           <h2>筛选</h2>
-          <button type="button" onClick={onClose} aria-label="关闭筛选面板"><X size={20} /></button>
+          <button type="button" onClick={dismiss} aria-label="关闭筛选面板"><X size={20} /></button>
         </div>
         <Sidebar categories={categories} tags={tags} selection={draft}
           onChange={changes => setDraft(current => ({ ...current, ...changes }))} />
         <div className="archive-drawer-actions">
           <button type="button" disabled={!draft.category && !draft.tag}
             onClick={() => setDraft({ category: null, tag: null })}>重置</button>
-          <button type="button" aria-live="polite" onClick={changed ? () => onApply(draft) : onClose}>
+          <button type="button" aria-live="polite" onClick={() => {
+            if (dismiss() && changed) onApply(draft)
+          }}>
             查看 {articles.length} 篇文章
           </button>
         </div>
@@ -168,7 +158,6 @@ export default function ArticleList({ searchPage = false }) {
   function applyFilters(changes) {
     resetPosition()
     update(paramsFor(changes))
-    setDrawerOpen(false)
   }
   const filterCount = Number(!!category) + Number(!!tag)
   const active = [

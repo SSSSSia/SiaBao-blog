@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import ArticleManage from './ArticleManage'
 
@@ -63,6 +63,25 @@ async function pendingPosts(items) {
   await screen.findAllByText(items[0].title)
   return { edits, catalogRequests }
 }
+
+it('手机收起筛选器后切回桌面仍可筛选，并保留已输入的关键词', async () => {
+  const media = Object.assign(new EventTarget(), { matches: true })
+  vi.stubGlobal('matchMedia', () => media)
+  await pendingPosts([draft])
+  const toggle = screen.getByLabelText('切换筛选器')
+  const field = screen.getByPlaceholderText('搜索标题或摘要')
+  fireEvent.change(field, { target: { value: '随笔' } })
+  fireEvent.click(toggle)
+  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  expect(field.closest('[inert]')).not.toBeNull()
+  media.matches = false
+  act(() => media.dispatchEvent(new Event('change')))
+  expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  expect(field.closest('[inert]')).toBeNull()
+  expect(field).toHaveValue('随笔')
+  fireEvent.click(screen.getByLabelText('状态'))
+  expect(screen.getByRole('listbox')).toBeVisible()
+})
 
 it('列表单篇发布提示摘要、失效图片和链接，确认时携带检查过的版本', async () => {
   const { edits } = await pendingPosts([draft])

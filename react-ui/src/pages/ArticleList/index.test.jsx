@@ -260,6 +260,27 @@ it('在列表中段点分类和标签，再后退时恢复筛选前的位置', a
   expect(window.scrollY).toBe(550)
 })
 
+it('Esc 关闭筛选抽屉时保持滚动锁，退出完成后才卸载并还原焦点', async () => {
+  openList('/articles')
+  await screen.findByText('笔记 1')
+  const trigger = screen.getByText('筛选', { selector: 'button' })
+  trigger.focus()
+  fireEvent.click(trigger)
+  const drawer = screen.getByRole('dialog')
+  let finish
+  const finished = new Promise(resolve => { finish = resolve })
+  drawer.getAnimations = () => [{ transitionProperty: 'transform', finished }]
+  const cancel = new Event('cancel', { cancelable: true })
+  fireEvent(drawer, cancel)
+  expect(cancel.defaultPrevented).toBe(true)
+  expect(drawer).toHaveAttribute('inert')
+  expect(document.body.style.overflow).toBe('hidden')
+  await act(async () => finish())
+  expect(drawer).not.toBeInTheDocument()
+  expect(document.body.style.overflow).toBe('')
+  expect(trigger).toHaveFocus()
+})
+
 it('键盘关闭筛选面板时焦点回到打开它的按钮', async () => {
   openList('/articles')
   await screen.findByText('笔记 1')
