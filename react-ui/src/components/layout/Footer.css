@@ -109,22 +109,6 @@
   border-top: 1px solid var(--bg-tertiary);
 }
 
-.footer-theme {
-  display: flex;
-  align-items: center;
-  gap: .4rem;
-  margin: 0 auto;
-  min-height: 44px;
-  font: inherit;
-  font-size: .8125rem;
-  color: var(--text-secondary);
-  background: none;
-  border: 0;
-  cursor: pointer;
-}
-
-.footer-theme:hover { color: var(--text-primary); }
-
 .footer-copyright {
   font-size: 0.875rem;
   color: var(--text-tertiary);

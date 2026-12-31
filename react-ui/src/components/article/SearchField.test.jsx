@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import Header from '../layout/Header'
@@ -210,9 +210,13 @@ it('Cmd+K、Esc 恢复焦点，禁用存储后仍可跳转搜索结果', () => {
   expect(screen.getByText('/search?q=abc%26d')).toBeInTheDocument()
 })
 
-it('搜索旁用单个图标直接切换颜色，页脚可恢复跟随系统', () => {
+it('仅保留搜索旁的明暗切换，页脚在各种主题下都不显示配色入口', () => {
   render(<MemoryRouter><Header /><Footer /></MemoryRouter>)
-  const theme = screen.getByRole('button', { name: '切换到深色模式' })
+  const header = within(screen.getByRole('banner'))
+  const footer = within(screen.getByRole('contentinfo'))
+  const footerTheme = () => footer.queryByRole('button', { name: /跟随系统|浅色|深色/ })
+  expect(footerTheme()).toBeNull()
+  const theme = header.getByRole('button', { name: '切换到深色模式' })
   expect(theme).toHaveTextContent(/^$/)
   expect(theme.querySelector('svg')).toBeInTheDocument()
   expect(theme).not.toHaveAttribute('aria-haspopup')
@@ -220,12 +224,13 @@ it('搜索旁用单个图标直接切换颜色，页脚可恢复跟随系统', (
   fireEvent.click(theme)
   expect(document.documentElement.dataset.theme).toBe('dark')
   expect(localStorage.getItem('siabao-theme')).toBe('dark')
+  expect(footerTheme()).toBeNull()
   expect(screen.queryByRole('listbox')).toBeNull()
   expect(screen.queryByRole('dialog')).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: '切换到浅色模式' }))
+  fireEvent.click(header.getByRole('button', { name: '切换到浅色模式' }))
   expect(document.documentElement.dataset.theme).toBe('light')
-  fireEvent.click(screen.getByRole('button', { name: '跟随系统' }))
-  expect(localStorage.getItem('siabao-theme')).toBe('system')
+  expect(localStorage.getItem('siabao-theme')).toBe('light')
+  expect(footerTheme()).toBeNull()
 })
 
 it('专注阅读隐藏页头时仍能搜索，Esc 只关闭最上层的弹窗', () => {

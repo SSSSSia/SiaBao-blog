@@ -2,6 +2,8 @@
  * 头部导航组件样式
  */
 
+:root { --site-header-height: 64px; }
+
 .header {
   background: var(--bg-primary);
   border-bottom: 1px solid var(--bg-tertiary);
@@ -14,7 +16,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 64px;
+  height: var(--site-header-height);
 }
 
 .header-logo {
@@ -95,9 +97,7 @@
    响应式设计
    =================================== */
 @media (max-width: 768px) {
-  .header-container {
-    height: 56px;
-  }
+  :root { --site-header-height: 56px; }
 
   .header-logo {
     font-size: 1.125rem;
@@ -109,7 +109,7 @@
 
   .header-nav {
     position: fixed;
-    top: 56px;
+    top: var(--site-header-height);
     left: 0;
     right: 0;
     bottom: 0;
@@ -149,9 +149,7 @@
 }
 
 @media (max-width: 480px) {
-  .header-container {
-    height: 52px;
-  }
+  :root { --site-header-height: 52px; }
 
   .header-logo {
     font-size: 1rem;
@@ -163,7 +161,6 @@
   }
 
   .header-nav {
-    top: 52px;
     padding: var(--space-3);
   }
 
