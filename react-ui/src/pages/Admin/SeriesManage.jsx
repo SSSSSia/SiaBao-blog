@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ExternalLink, Plus, Search, X } from 'lucide-react'
 import { seriesApi } from '../../api/series'
 import { uploadImage } from '../../api/upload'
@@ -75,6 +75,7 @@ function ArticlePicker({ articles, ids, setIds }) {
 }
 
 function Workspace({ data, reload }) {
+  const toolbar = useRef(null)
   const [config, setConfig] = useState(data)
   const { series, version } = config
   const [index, setIndex] = useState(0)
@@ -159,6 +160,14 @@ function Workspace({ data, reload }) {
     }
   }
 
+  function focusToolbar() {
+    const node = toolbar.current
+    if (!node) return
+    node.focus({ preventScroll: true })
+    const smooth = window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches
+    node.closest('.sm-layout').scrollIntoView({ block: 'start', behavior: smooth ? 'smooth' : 'instant' })
+  }
+
   const total = series.length + (item && !original ? 1 : 0)
   const rows = ordered(series, index, item, position)
   return (
@@ -181,14 +190,28 @@ function Workspace({ data, reload }) {
           ))}
         </nav>
         {item ? <div className="sm-editor">
-          <div className="sm-toolbar">
-            <strong>{item.published ? '已发布' : '草稿'}</strong>
-            {dirty && <small>未保存</small>}
-            {original?.published && <a href={'/series/' + original.slug} target="_blank" rel="noopener noreferrer">
-              查看专栏 <ExternalLink size={14} /></a>}
-            <span>第 {position + 1} 栏</span>
-            <OrderButtons name="专栏" position={position} size={total}
-              onMove={to => { setPosition(to); setStatus('') }} />
+          <div className="sm-toolbar" ref={toolbar} tabIndex={-1}>
+            <div className="sm-context">
+              <strong>{item.published ? '已发布' : '草稿'}</strong>
+              {dirty && <small>未保存</small>}
+              {status && <small role="status">{status}</small>}
+              {original?.published && <a href={'/series/' + original.slug} target="_blank" rel="noopener noreferrer">
+                查看专栏 <ExternalLink size={14} /></a>}
+            </div>
+            <div className="sm-position">
+              <span>第 {position + 1} 栏</span>
+              <OrderButtons name="专栏" position={position} size={total}
+                onMove={to => { setPosition(to); setStatus('') }} />
+            </div>
+            <div className="sm-actions" role="group" aria-label="专栏操作">
+              {!original && <button type="button" onClick={() => switchTo(0, series[0])}>取消</button>}
+              <button type="button" onClick={() => save(false)}>{item.published ? '下线专栏' : '保存草稿'}</button>
+              <button type="button" className="sm-primary" onClick={() => save(true)}>
+                {item.published ? '更新专栏' : '发布专栏'}
+              </button>
+            </div>
+            {error && <div role="alert">{error} <button type="button"
+              onClick={() => confirm('重新加载将丢弃本页未保存的改动。', reload, { confirmText: '重新加载' })}>重新加载</button></div>}
           </div>
           <div className="sm-fields">
             <label>专栏名称<input maxLength={80} value={item.title}
@@ -210,19 +233,10 @@ function Workspace({ data, reload }) {
           <ArticlePicker key={index + ':' + version} ids={item.article_ids}
             articles={data.available_articles} setIds={article_ids => patch({ article_ids })} />
           <div className="sm-bottom">
-            {error && <div role="alert">{error} <button type="button"
-              onClick={() => confirm('重新加载将丢弃本页未保存的改动。', reload, { confirmText: '重新加载' })}>重新加载</button></div>}
-            {status && <span role="status">{status}</span>}
-            <div className="sm-actions">
-              {original && <button type="button" className="sm-delete"
-                onClick={() => confirm('删除「' + original.title + '」后将移除专栏及其编排。文章和图片仍会保留。',
-                  () => persist(null, '已删除专栏'), { confirmText: '删除专栏' })}>删除专栏</button>}
-              {!original && <button type="button" onClick={() => switchTo(0, series[0])}>取消</button>}
-              <button type="button" onClick={() => save(false)}>{item.published ? '下线专栏' : '保存草稿'}</button>
-              <button type="button" className="sm-primary" onClick={() => save(true)}>
-                {item.published ? '更新专栏' : '发布专栏'}
-              </button>
-            </div>
+            {original && <button type="button" className="sm-delete"
+              onClick={() => confirm('删除「' + original.title + '」后将移除专栏及其编排。文章和图片仍会保留。',
+                () => persist(null, '已删除专栏'), { confirmText: '删除专栏' })}>删除专栏</button>}
+            <button type="button" className="sm-back" onClick={focusToolbar}><ArrowUp size={15} />返回操作栏</button>
           </div>
         </div> : <p>尚未创建专栏</p>}
       </div>

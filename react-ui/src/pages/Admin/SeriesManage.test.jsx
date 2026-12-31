@@ -1,10 +1,11 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { seriesApi } from '../../api/series'
 import { UnsavedChangesProvider } from '../../providers/UnsavedChangesProvider'
+import { confirm } from '../../utils/confirmDialog'
 import SeriesManage from './SeriesManage'
 
-vi.mock('../../utils/confirmDialog.jsx', () => ({ confirm: (message, action) => action() }))
+vi.mock('../../utils/confirmDialog.jsx', () => ({ confirm: vi.fn((message, action) => action()) }))
 const group = { title: '机器学习', slug: 'ml', cover: '', description: '', article_ids: ['a'], published: false }
 const available = [{ id: 'a', title: '索引', category: 'RAG' }, { id: 'b', title: '查询', category: 'RAG' }]
 
@@ -14,7 +15,9 @@ function open(series = [group]) {
   const save = vi.spyOn(seriesApi, 'saveAdmin').mockImplementation(async data => ({
     ...data, version: 'v' + (++revision),
   }))
-  render(<MemoryRouter><UnsavedChangesProvider><SeriesManage /></UnsavedChangesProvider></MemoryRouter>)
+  render(<MemoryRouter initialEntries={['/admin/series']}>
+    <UnsavedChangesProvider><SeriesManage /></UnsavedChangesProvider>
+  </MemoryRouter>)
   return save
 }
 
@@ -23,8 +26,15 @@ function click(name) {
     screen.getByText(name, { selector: 'button' })
   fireEvent.click(button)
 }
+function operation(name) {
+  const toolbar = screen.getByRole('group', { name: '专栏操作' })
+  return within(toolbar).getByRole('button', { name })
+}
 const fill = (name, value) => fireEvent.change(screen.getByLabelText(name), { target: { value } })
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.mocked(confirm).mockClear()
+  vi.restoreAllMocks()
+})
 
 it('切换专栏只更新编辑内容，不把编辑框滚到页面顶部', async () => {
   const save = open([group, { ...group, slug: 'rust', title: 'Rust 学习笔记' }])
@@ -77,23 +87,63 @@ it('新建后单独存草稿，允许跨专栏添加和排序；发布、下线�
   const save = open()
   await screen.findByDisplayValue('机器学习')
   click('新建专栏')
+  expect(screen.queryByText('删除专栏', { selector: 'button' })).toBeNull()
   fill('专栏名称', '检索')
   fill('链接标识', 'retrieval')
   click('添加 索引')
   click('添加 查询')
   click('上移 查询')
-  click('保存草稿')
+  fireEvent.click(operation('保存草稿'))
   // 以界面收到保存结果为准，避免在请求刚发出时就触发下一步。
   await screen.findByText('草稿已保存')
   expect(save).toHaveBeenCalledTimes(1)
   const draft = { ...group, title: '检索', slug: 'retrieval', article_ids: ['b', 'a'] }
   expect(save.mock.calls[0][0]).toEqual({ version: 'v1', series: [group, draft] })
-  click('发布专栏')
+  expect(screen.getByRole('group', { name: '专栏操作' })).not.toContainElement(screen.getByText('删除专栏'))
+  fireEvent.click(operation('发布专栏'))
   await screen.findByText('专栏已发布')
   expect(save.mock.calls[1][0]).toEqual({ version: 'v2', series: [group, { ...draft, published: true }] })
-  click('下线专栏')
+  fireEvent.click(operation('下线专栏'))
   await screen.findByText('专栏已下线')
   expect(save.mock.calls[2][0]).toEqual({ version: 'v3', series: [group, draft] })
+})
+
+it('取消发布保留草稿输入、搜索词和已添加文章，仍可保存草稿', async () => {
+  const save = open()
+  await screen.findByDisplayValue('机器学习')
+  fill('专栏名称', '检索入门')
+  fill('查找已发布文章', '查询')
+  click('添加 查询')
+  vi.mocked(confirm).mockImplementationOnce(() => {})
+  fireEvent.click(operation('发布专栏'))
+  expect(confirm).toHaveBeenLastCalledWith(expect.any(String), expect.any(Function), { confirmText: '确认发布' })
+  expect(save).not.toHaveBeenCalled()
+  expect(screen.getByLabelText('专栏名称')).toHaveValue('检索入门')
+  expect(screen.getByLabelText('查找已发布文章')).toHaveValue('查询')
+  expect(screen.getByLabelText('移除 查询')).toBeEnabled()
+  fireEvent.click(operation('保存草稿'))
+  await screen.findByText('草稿已保存')
+  expect(save).toHaveBeenCalledWith({
+    version: 'v1', series: [{ ...group, title: '检索入门', article_ids: ['a', 'b'] }],
+  })
+})
+
+it('取消下线和更新失败均保留编辑内容，重试成功后专栏仍公开', async () => {
+  const published = { ...group, published: true }
+  const save = open([published]).mockRejectedValueOnce({ status: 500 })
+  await screen.findByDisplayValue('机器学习')
+  fill('专栏名称', '机器学习入门')
+  vi.mocked(confirm).mockImplementationOnce(() => {})
+  fireEvent.click(operation('下线专栏'))
+  expect(confirm).toHaveBeenLastCalledWith(expect.any(String), expect.any(Function), { confirmText: '下线' })
+  expect(save).not.toHaveBeenCalled()
+  fireEvent.click(operation('更新专栏'))
+  expect(await screen.findByRole('alert')).toHaveTextContent('保存失败')
+  expect(screen.getByLabelText('专栏名称')).toHaveValue('机器学习入门')
+  expect(operation('更新专栏')).toBeEnabled()
+  fireEvent.click(operation('更新专栏'))
+  await screen.findByText('已更新公开专栏')
+  expect(save).toHaveBeenLastCalledWith({ version: 'v1', series: [{ ...published, title: '机器学习入门' }] })
 })
 
 it('空专栏允许做草稿，拒绝发布及重复链接', async () => {
