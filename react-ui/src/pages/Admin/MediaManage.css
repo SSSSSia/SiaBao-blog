@@ -26,7 +26,15 @@
 .media-tabs .selection-indicator { border-radius: 7px; background: var(--bg-primary); box-shadow: 0 1px 6px #00000012; }
 .media-tabs button { position: relative; border: 0; background: transparent; min-height: 36px; color: var(--text-secondary); }
 .media-tabs button[aria-pressed=true] { color: var(--text-primary); }
-.media-search { flex-wrap: nowrap; border: 1px solid var(--border-color, #ddd); padding: 0 12px; min-height: 44px; border-radius: 8px; }
+/* 给完整的中文提示、搜索图标和浏览器自带的清除按钮留出空间。 */
+.media-search {
+  width: min(100%, 17em);
+  flex-wrap: nowrap;
+  border: 1px solid var(--border-color, #ddd);
+  padding: 0 12px;
+  min-height: 44px;
+  border-radius: 8px;
+}
 .media-search:focus-within { border-color: var(--color-accent); }
 .media-search input { flex: 1; min-width: 0; border: none; outline: none; color: inherit; font: inherit; background: transparent; }
 .media-page > p { margin-block: 14px; color: var(--text-secondary); }

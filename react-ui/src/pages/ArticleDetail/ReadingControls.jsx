@@ -35,6 +35,40 @@ export function LibraryActions({ id }) {
 
 const widths = { narrow: '窄版', normal: '标准', wide: '宽版' }
 
+// 专注模式下，宽度变化会让前文重新换行。让正在读的文字保持在视口原处。
+function keepReadingLine(controls) {
+  const page = controls.closest('.article-detail-page')
+  const body = page.querySelector('.article-content')
+  const bounds = body?.getBoundingClientRect()
+  if (!bounds || bounds.top >= 0 || bounds.bottom <= 0) return
+
+  const x = bounds.left + 24
+  const y = 48
+  const caret = document.caretPositionFromPoint?.(x, y)
+  let anchor = document.elementFromPoint(x, y)
+  if (!body.contains(anchor)) return
+  if (caret?.offsetNode.nodeType === Node.TEXT_NODE && body.contains(caret.offsetNode)) {
+    anchor = document.createRange()
+    anchor.setStart(caret.offsetNode, caret.offset)
+    anchor.collapse(true)
+  }
+  const top = anchor.getBoundingClientRect().top
+  const controller = new AbortController()
+  const stop = () => controller.abort()
+  for (const event of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
+    window.addEventListener(event, stop, { signal: controller.signal, passive: true })
+  }
+  function follow() {
+    if (controller.signal.aborted || !body.isConnected) return stop()
+    const delta = anchor.getBoundingClientRect().top - top
+    if (Math.abs(delta) >= 1) window.scrollBy({ top: delta, behavior: 'instant' })
+    if (page.getAnimations?.().some(a => a.transitionProperty === '--reading-width')) {
+      requestAnimationFrame(follow)
+    } else stop()
+  }
+  requestAnimationFrame(follow)
+}
+
 export function ReadingControls({ settings, setSettings, focused, setFocused, onClear }) {
   const [open, setOpen] = useState(false)
   const [confirm, setConfirm] = useState(false)
@@ -43,6 +77,7 @@ export function ReadingControls({ settings, setSettings, focused, setFocused, on
   const clearAction = useRef(null)
   const wasConfirming = useRef(false)
   const change = (next) => {
+    if (focused && next.width && next.width !== settings.width) keepReadingLine(controls.current)
     const updated = { ...settings, ...next }
     saveSettings(updated)
     setSettings(updated)

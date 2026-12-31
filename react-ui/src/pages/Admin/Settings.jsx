@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'react-toastify'
 import { adminToast } from '../../utils/adminToast'
 import { useUnsavedChangesGuard } from '../../hooks/useUnsavedChangesGuard'
+import PageTransition from '../../components/common/PageTransition'
+import useResultTransition from '../../hooks/useResultTransition'
 import Select from '../../components/ui/Select'
 import {
   Save,
@@ -47,6 +49,9 @@ export default function Settings() {
   const [featuredKeyword, setFeaturedKeyword] = useState('')
   const [featuredCategory, setFeaturedCategory] = useState('')
   const [showFeaturedOnly, setShowFeaturedOnly] = useState(false)
+  const libraryRef = useResultTransition(
+    JSON.stringify([featuredKeyword.trim(), featuredCategory, showFeaturedOnly]), !loading,
+  )
 
   // 未保存更改守卫：上报脏状态 + SPA 导航拦截（统一走 confirm 弹窗）
   useUnsavedChangesGuard({
@@ -260,21 +265,9 @@ export default function Settings() {
     })
   }
 
-  if (loading) {
-    return (
-      <div className='site-settings-page'>
-        <div className='admin-page-header'>
-          <h1 className='admin-page-title'>站点配置</h1>
-        </div>
-        <div className='site-settings-content'>
-          <p>加载中..</p>
-        </div>
-      </div>
-    )
-  }
-
   return (
-    <div className='site-settings-page'>
+    <PageTransition className='site-settings-page' loading={loading}
+      fallback={<p role="status">正在加载站点配置…</p>}>
       <div className='admin-page-header'>
         <div className='admin-page-header-left'>
           <h1 className='admin-page-title'>站点配置</h1>
@@ -433,7 +426,7 @@ export default function Settings() {
                 />
               </div>
 
-              <div className='featured-library-list'>
+              <div className='featured-library-list' ref={libraryRef}>
                 {filteredArticles.length === 0 ? (
                   <p className='site-settings-empty'>当前条件下没有文章</p>
                 ) : (
@@ -633,6 +626,6 @@ export default function Settings() {
           </div>
         </section>
       </div>
-    </div>
+    </PageTransition>
   )
 }

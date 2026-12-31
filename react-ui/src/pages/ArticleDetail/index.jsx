@@ -17,6 +17,7 @@ import Share from '../../components/common/Share'
 import Comment from '../../components/common/Comment'
 import ArticleCard from '../../components/article/ArticleCard'
 import { ArticleDetailSkeleton } from '../../components/ui/Skeleton'
+import PageTransition from '../../components/common/PageTransition'
 import MermaidLightbox from '../../components/ui/MermaidLightbox'
 import { readSettings, useReadingHistory } from '../../utils/readingLibrary'
 import { seriesPath, useSeriesCatalog } from '../Series/catalog'
@@ -138,9 +139,7 @@ function LoadingArticle() {
     <div className='page article-detail-page'>
       <Header />
       <main className='main article-detail-main'>
-        <div className='container'>
-          <ArticleDetailSkeleton />
-        </div>
+        <div className='container page-placeholder'><ArticleDetailSkeleton /></div>
       </main>
       <Footer />
     </div>
@@ -153,7 +152,7 @@ function ArticleFailure({ notFound, retry }) {
       <Header />
       <main className='main article-detail-main article-detail-error-main'>
         <div className='container article-detail-error-container'>
-          <div className='empty-state'>
+          <div className='empty-state page-reveal'>
             <p role='alert'>{notFound ? '文章不存在或已下线' : '文章加载失败，请稍后重试。'}</p>
             {!notFound && (
               <button type='button' className='btn btn-primary' onClick={retry}>
@@ -470,8 +469,7 @@ function ArticlePage({ id, path }) {
     )
   }, [])
 
-  if (loading) return <LoadingArticle />
-  if (error || !article) {
+  if (!loading && (error || !article)) {
     const notFound = !error || error.status === 404 || error.code === ResponseCode.NOT_FOUND
     const retry = () => {
       setError(null)
@@ -482,14 +480,14 @@ function ArticlePage({ id, path }) {
   }
 
   const readingTime = prepared.readingTime
-  const collections = items?.filter(item => item.articles.some(entry => entry.id === article.id)) || []
+  const collections = items?.filter(item => item.articles.some(entry => entry.id === article?.id)) || []
   const selectedSeries = collections.find(item => item.slug === params.get('series')) || collections[0]
-  const publicPath = article.public_path || '/articles/' + encodeURIComponent(id)
+  const publicPath = article?.public_path || '/articles/' + encodeURIComponent(id)
   const shareUrl = new URL(publicPath + hash, window.location.origin).href
   const likeLabel = `${isLiked ? '已点赞' : '点赞'} (${likeCount})`
   const compactLikeLabel = likeCount < 10000 ? `点赞 ${likeCount}` : compactLikes.format(likeCount)
   const publishedDate = getPublishedDate(article)
-  const updated = dayjs(article.updated_at || article.updatedAt || null)
+  const updated = dayjs(article?.updated_at || article?.updatedAt || null)
 
   // Display published date for published articles, show "未发布" for drafts
   // Do NOT fallback to updated_at/created_at as that shows wrong time to users
@@ -500,15 +498,16 @@ function ArticlePage({ id, path }) {
       className={`page article-detail-page reading-${settings.width}${focused ? ' is-focused' : ''}`}
       style={{ '--reading-size': `${settings.fontSize}px` }}
     >
-      <ArticleMetadata article={article} publicPath={publicPath} />
+      {!loading && <ArticleMetadata article={article} publicPath={publicPath} />}
       <Header />
       <div className='reading-progress' role='progressbar' aria-label='阅读进度' aria-valuenow={progress}>
         <span style={{ transform: `scaleX(${progress / 100})` }} />
       </div>
 
       <main className='main article-detail-main'>
-        <div className={`container article-detail-grid page-reveal${headings.length ? '' : ' no-outline'}`}>
-          <div className='article-detail-content'>
+        <PageTransition loading={loading} fallback={<div className="container"><ArticleDetailSkeleton /></div>}
+          className={`container article-detail-grid${headings.length ? '' : ' no-outline'}`}>
+          {!loading && <div className='article-detail-content'>
             <article className='article-detail'>
               <div className='reading-topline'>
                 <button className='back-button' onClick={goBack}>
@@ -632,12 +631,12 @@ function ArticlePage({ id, path }) {
                 onLike={handleCommentLike}
               />
             )}
-          </div>
+          </div>}
 
           {headings.length > 0 && !focused && (
             <ArticleOutline publicPath={publicPath} headings={headings} current={activeHeading} progress={progress} />
           )}
-        </div>
+        </PageTransition>
       </main>
 
       <Footer />

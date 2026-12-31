@@ -1,4 +1,9 @@
-/* 正文宽度只影响阅读区域，目录和导航保持稳定。 */
+/* 在同一处插值，正文与网格同步变化，目录列宽及手机断点保持原状。 */
+@property --reading-width {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 800px;
+}
 .article-detail-page {
   --reading-width: 800px;
   --reading-border: color-mix(in srgb, var(--text-primary) 15%, transparent);
@@ -7,6 +12,9 @@
 }
 .article-detail-page.reading-wide { --reading-width: 990px; }
 .article-detail-page.reading-narrow { --reading-width: 656px; }
+@media (prefers-reduced-motion: no-preference) {
+  .article-detail-page { transition: --reading-width 230ms cubic-bezier(.2, .75, .25, 1); }
+}
 .article-detail-grid {
   max-width: calc(var(--reading-width) + 384px);
   grid-template-columns: minmax(0, 1fr) 288px;
@@ -155,13 +163,22 @@
   background-color: var(--bg-secondary);
   color: var(--text-primary);
 }
-.reading-widths { position: relative; }
+.reading-widths { position: relative; isolation: isolate; }
 .reading-widths .selection-indicator {
   border: 1px solid var(--color-accent);
   border-radius: 6px;
   background: var(--reading-tint);
 }
-.reading-widths button { position: relative; }
+.reading-widths button { position: relative; background: transparent; }
+/* 普通按钮底色放在滑块下方，跨过中间选项时也不会遮挡。 */
+.reading-widths button::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  background: var(--bg-secondary);
+  border-radius: inherit;
+}
 .article-detail-page .reading-widths button[aria-pressed='true']:not(:disabled) { background: transparent; }
 .reading-setting-row output { text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .reading-popover .reading-focus { width: 100%; background: var(--bg-secondary); }

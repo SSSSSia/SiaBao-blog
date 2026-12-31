@@ -399,6 +399,39 @@ describe('文章详情', () => {
     expect(screen.queryByText('退出专注', { selector: 'button' })).not.toBeInTheDocument()
   })
 
+  it('目录点击平滑定位且不逐条闪回，重复点击、减少动态效果与直接打开仍可准确定位', async () => {
+    let reduce = false
+    vi.stubGlobal('matchMedia', query => ({ matches: reduce && query.includes('reduced-motion') }))
+    const content = '## 开头\n\n## 中间\n\n## 终点'
+    const router = openArticle(() => success({ ...article, content }), '?series=note')
+    const first = await screen.findByRole('heading', { name: '开头' })
+    const last = screen.getByRole('heading', { name: '终点' })
+    const link = screen.getByRole('link', { name: '终点' })
+    const root = first.closest('.article-content')
+    vi.spyOn(root, 'getBoundingClientRect').mockReturnValue({ top: -200, height: 4000 })
+    vi.spyOn(last, 'getBoundingClientRect').mockReturnValue({ top: 1500 })
+    first.scrollIntoView = vi.fn()
+    last.scrollIntoView = vi.fn()
+    fireEvent.click(link)
+    await waitFor(() => expect(last.scrollIntoView).toHaveBeenCalledWith({ block: 'start', behavior: 'smooth' }))
+    expect(last).toHaveFocus()
+    expect(router.state.historyAction).toBe('REPLACE')
+    expect(router.state.location.search).toBe('?series=note')
+    fireEvent.scroll(window)
+    const progress = screen.getByRole('progressbar', { name: '阅读进度' })
+    await waitFor(() => expect(Number(progress.getAttribute('aria-valuenow'))).toBeGreaterThan(0))
+    expect(link).toHaveAttribute('aria-current', 'location')
+    fireEvent.wheel(window)
+    fireEvent.scroll(window)
+    await waitFor(() => expect(screen.getByRole('link', { name: '中间' })).toHaveAttribute('aria-current', 'location'))
+    reduce = true
+    fireEvent.click(link)
+    await waitFor(() => expect(last.scrollIntoView).toHaveBeenLastCalledWith({ block: 'start', behavior: 'instant' }))
+    reduce = false
+    await act(() => router.navigate('/articles/guide#' + encodeURIComponent('开头')))
+    await waitFor(() => expect(first.scrollIntoView).toHaveBeenCalledWith({ block: 'start', behavior: 'instant' }))
+  })
+
   it('搜索编号包含隐藏的首标题，复制和直接打开使用同一中文章节链接', async () => {
     const user = userEvent.setup()
     const content = '# 写作指南\n\n## 步骤\n\n###### 步骤\n\n## 尾声'

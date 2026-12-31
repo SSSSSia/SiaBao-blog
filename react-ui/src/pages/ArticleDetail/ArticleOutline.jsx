@@ -146,6 +146,7 @@ export default function ArticleOutline({ headings, current, progress, publicPath
                     >
                       <Link
                         to={{ pathname, search, hash: '#' + encodeURIComponent(id) }} replace
+                        state={{ fromOutline: true }}
                         onClick={() => setMobileOpen(false)}
                         aria-current={current === id ? 'location' : undefined}
                       >

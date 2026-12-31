@@ -38,6 +38,8 @@ export default function useReadingProgress(id, contentRef, prepared) {
   const navigation = useNavigationType()
   // 浏览器前进、后退和刷新都会保留旧 state，仅接受新点击发出的续读请求。
   const autoResume = navigation === 'PUSH' && state?.resumeReading === true && !hash
+  const fromOutline = navigation === 'REPLACE' && state?.fromOutline === true
+  const scrollingTo = useRef(null)
   const [activeHeading, setActiveHeading] = useState('')
   const [progress, setProgress] = useState(0)
   const [resume, setResume] = useState(() => hash || autoResume ? null : readPosition(id))
@@ -93,7 +95,8 @@ export default function useReadingProgress(id, contentRef, prepared) {
       if (!height) return
       const heading = visibleSection(elements, topMargin() + 8)
       const percent = Math.round(fraction * 100)
-      setActiveHeading(heading?.id || '')
+      // 点击目录后直接高亮目标，沿途的章节只需更新阅读进度。
+      if (!scrollingTo.current) setActiveHeading(heading?.id || '')
       setProgress(percent)
       // 初始布局和字号改变不覆盖上次真正滚动到的位置。
       if (moved && percent > 0) {
@@ -135,17 +138,27 @@ export default function useReadingProgress(id, contentRef, prepared) {
       : [...root.querySelectorAll('[id]')].find(element => element.id === anchor)
     if (!target) return
 
-    // 图片和图表可能在定位后才撑开正文。用户主动操作后立即停止校准。
+    // 只有主动点击目录时平滑滚动。刷新、分享链接和历史导航直接定位。
+    const smooth = fromOutline && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     let frame
+    let destination
     const align = () => {
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(() => {
-        target.scrollIntoView?.({ block: 'start', behavior: 'instant' })
+        // 图片或图表加载可能改变落点；忽略 ResizeObserver 的首帧及无关变化。
+        const next = window.scrollY + target.getBoundingClientRect().top - topMargin()
+        if (destination !== undefined && Math.abs(next - destination) < 1) return
+        destination = next
+        scrollingTo.current = smooth ? anchor : null
+        target.scrollIntoView?.({ block: 'start', behavior: smooth ? 'smooth' : 'instant' })
         setActiveHeading(anchor)
       })
     }
     const observer = window.ResizeObserver && new ResizeObserver(align)
+    const release = () => { scrollingTo.current = null }
     const stop = () => {
+      release()
+      document.removeEventListener('scrollend', release)
       observer?.disconnect()
       cancelAnimationFrame(frame)
       for (const event of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
@@ -155,11 +168,12 @@ export default function useReadingProgress(id, contentRef, prepared) {
     target.focus({ preventScroll: true })
     align()
     observer?.observe(root)
+    if (smooth) document.addEventListener('scrollend', release)
     for (const event of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
       window.addEventListener(event, stop, { passive: true })
     }
     return stop
-  }, [hash, key, contentRef, prepared])
+  }, [hash, key, contentRef, prepared, fromOutline])
 
   const dismissResume = () => {
     pending.current = null

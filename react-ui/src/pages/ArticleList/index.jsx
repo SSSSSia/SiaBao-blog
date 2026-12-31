@@ -13,6 +13,7 @@ import Loading from '../../components/ui/Loading'
 import { articleMatchPath, rememberSearch } from '../../utils/searchHistory'
 import { useReadingLibrary } from '../../utils/readingLibrary'
 import { useModalDialog } from '../../hooks/useModalDialog'
+import useResultTransition from '../../hooks/useResultTransition'
 import useArticleResults, { monthLabel } from './useArticleResults'
 import { filterArticles } from './filters'
 import useListPosition from './useListPosition'
@@ -67,22 +68,37 @@ function FilterDrawer({ source, selection, onApply, onClose }) {
   )
 }
 
-function Results({ articles, viewIndex, query, selection, onFilter }) {
-  const view = VIEWS[viewIndex][0]
-  const results = useRef(null)
-  const previous = useRef(viewIndex)
+// 首次筛选、手机换行和清除都会改变条件栏高度，避免把下方文章瞬间推开。
+function FilterSummary({ children }) {
+  const slot = useRef(null)
   useLayoutEffect(() => {
-    const direction = Math.sign(viewIndex - previous.current)
-    previous.current = viewIndex
-    if (!direction || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    if (!window.ResizeObserver || !slot.current.animate) return
+    const outer = slot.current
+    const inner = outer.firstElementChild
+    let height = inner.offsetHeight
+    let motion
+    const observer = new ResizeObserver(() => {
+      const next = inner.offsetHeight
+      if (next === height) return
+      const from = motion?.playState === 'running' ? outer.getBoundingClientRect().height : height
+      height = next
+      motion?.cancel()
+      if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+      motion = outer.animate([{ height: from + 'px' }, { height: next + 'px' }],
+        { duration: 210, easing: 'cubic-bezier(.22, .8, .25, 1)' })
+    })
+    observer.observe(inner)
+    return () => {
+      observer.disconnect()
+      motion?.cancel()
+    }
+  }, [])
+  return <div className="archive-filter-slot" ref={slot}><div className="archive-filters">{children}</div></div>
+}
 
-    // 只对视图切换做短距离滑入，首次打开、筛选和翻页保持原位。
-    const slide = results.current.animate?.([
-      { transform: 'translateX(' + direction * 12 + 'px)', opacity: .72 },
-      { transform: 'translateX(0)', opacity: 1 },
-    ], { duration: 220, easing: 'cubic-bezier(.22, .8, .25, 1)' })
-    return () => slide?.cancel()
-  }, [viewIndex])
+function Results({ articles, viewIndex, query, selection, onFilter, results, children }) {
+  const view = VIEWS[viewIndex][0]
+  if (!articles.length) return <div ref={results} className="archive-message">{children}</div>
 
   const card = item => (
     <ArticleCard key={item.id} article={item} query={query} selection={selection} onFilter={onFilter}
@@ -124,7 +140,7 @@ export default function ArticleList({ searchPage = false }) {
   const size = Number(params.get('pageSize') ?? params.get('page_size'))
   const pageSize = PAGE_SIZES.includes(size) ? size : PAGE_SIZES[0]
 
-  const { articles, categories, tags, source, selection, paramsFor, failed, loading, retry } =
+  const { articles, categories, tags, source, selection, paramsFor, failed, loading, updating, resultQuery, retry } =
     useArticleResults({ query, category, tag, sort, view, libraryIds })
   const pages = Math.ceil(articles.length / pageSize)
   const requestedPage = Number(params.get('page'))
@@ -132,6 +148,9 @@ export default function ArticleList({ searchPage = false }) {
     ? Math.min(requestedPage, pages || 1) : 1
   const visible = articles.slice((page - 1) * pageSize, page * pageSize)
   const ready = !failed && !loading
+  const results = useResultTransition(
+    JSON.stringify([query, selection.category, selection.tag, library?.[0], sort, pageSize, page]), ready, viewIndex,
+  )
   const resetPosition = useListPosition(ready)
 
   // 结果返回后再纠正旧页码；不能让加载时的空数组覆盖用户分享的第二页。
@@ -175,7 +194,7 @@ export default function ArticleList({ searchPage = false }) {
         <div className="archive-main">
           <div className="archive-heading">
             <h1>{searchPage ? '文章搜索' : '全部文章'}</h1>
-            {ready && <span role="status">{articles.length} 篇</span>}
+            {(ready || updating) && <span role="status">{updating ? '搜索中…' : articles.length + ' 篇'}</span>}
             <button type="button" className="archive-filter-trigger" aria-haspopup="dialog"
               aria-expanded={drawerOpen} disabled={!ready} onClick={() => setDrawerOpen(true)}>
               <SlidersHorizontal size={16} />筛选
@@ -216,46 +235,43 @@ export default function ArticleList({ searchPage = false }) {
               </button>
             ))}
           </div>
-          {active.length > 0 && (
-            <div className="archive-filters">
-              {active.map(([key, name, label, Icon]) => (
-                <button key={key} type="button" aria-label={'移除' + name} title={label}
-                  onClick={() => update({ [key]: null })}>
-                  {Icon && <Icon size={14} aria-hidden="true" />}
-                  <span>{key === 'tag' && '#'}{label}</span><X size={14} />
-                </button>
-              ))}
-              <button type="button" className="archive-clear" onClick={clearFilters}>清除全部</button>
-            </div>
-          )}
+          <FilterSummary>
+            {active.map(([key, name, label, Icon]) => (
+              <button key={key} type="button" aria-label={'移除' + name} title={label}
+                onClick={() => update({ [key]: null })}>
+                {Icon && <Icon size={14} aria-hidden="true" />}
+                <span>{key === 'tag' && '#'}{label}</span><X size={14} />
+              </button>
+            ))}
+            {active.length > 0 && <button type="button" className="archive-clear" onClick={clearFilters}>清除全部</button>}
+          </FilterSummary>
 
           {failed ? (
             <div className="archive-message" role="alert">
               <p>文章加载失败，请检查网络后重试。</p>
               <button type="button" className="btn" onClick={retry}>重试</button>
             </div>
-          ) : loading ? (
+          ) : loading && !updating ? (
             <div className="archive-message"><Loading text={query ? '搜索中…' : '加载文章中…'} /></div>
-          ) : !articles.length ? (
-            <div className="archive-message">
-              <FileText size={32} />
-              <h2>{active.length ? '未找到相关文章' : '暂无文章'}</h2>
-              {library && <p>收藏和稍后阅读仅保存在当前浏览器。</p>}
-              {active.length > 0 && <button type="button" className="btn" onClick={clearFilters}>查看全部文章</button>}
-            </div>
           ) : (
-            <>
-              <Results articles={visible} viewIndex={viewIndex} query={query} selection={selection} onFilter={applyFilters} />
-              <Pagination currentPage={page} totalPages={pages} maxVisiblePages={5} onPageChange={next => {
+            <div className="archive-response" aria-busy={updating} inert={updating}>
+              <Results articles={visible} viewIndex={viewIndex} query={resultQuery} selection={selection}
+                results={results} onFilter={applyFilters}>
+                <FileText size={32} />
+                <h2>{active.length ? '未找到相关文章' : '暂无文章'}</h2>
+                {library && <p>收藏和稍后阅读仅保存在当前浏览器。</p>}
+                {active.length > 0 && <button type="button" className="btn" onClick={clearFilters}>查看全部文章</button>}
+              </Results>
+              {pages > 1 && <Pagination currentPage={page} totalPages={pages} maxVisiblePages={5} onPageChange={next => {
                 resetPosition()
                 update({ page: next === 1 ? null : next })
-              }} />
-            </>
+              }} />}
+            </div>
           )}
         </div>
 
-        <div className="archive-sidebar">
-          {ready && <Sidebar categories={categories} tags={tags} selection={selection} onChange={applyFilters} />}
+        <div className="archive-sidebar" inert={updating}>
+          {(ready || updating) && <Sidebar categories={categories} tags={tags} selection={selection} onChange={applyFilters} />}
         </div>
         {drawerOpen && ready && <FilterDrawer source={source} selection={selection}
           onClose={() => setDrawerOpen(false)} onApply={applyFilters} />}

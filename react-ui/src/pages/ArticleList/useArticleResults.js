@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import dayjs from 'dayjs'
 import { usePublicCatalog, usePublicSearch } from '../../queries/publicArticles'
 import { filterArticles, filterParam, resolveFilter } from './filters'
@@ -18,14 +18,23 @@ export default function useArticleResults({ query, category, tag, sort, view, li
   const catalog = catalogQuery.data
   const selectedCategory = resolveFilter(catalog?.categories, category)
   const selectedTag = resolveFilter(catalog?.tags, tag)
-  const matches = searchQuery.data
+  const failed = catalogQuery.isError || (!!query && searchQuery.isError)
+  const loading = catalogQuery.isPending || (!!query && searchQuery.isPending)
+  // 换词期间继续展示上一次命中片段，避免先清空列表再插入结果。首屏没有旧结果。
+  const [previous, setPrevious] = useState(null)
+  if (!loading && !failed && (previous?.query !== query || previous?.data !== searchQuery.data)) {
+    setPrevious({ query, data: searchQuery.data })
+  }
+  const updating = loading && !!previous && !!catalog && !failed
+  const resultQuery = updating ? previous.query : query
+  const matches = updating ? previous.data : searchQuery.data
   const source = useMemo(() => {
     if (!catalog) return []
     // 搜索仅提供命中片段；以公开目录确认文章仍存在，并补上实际浏览和点赞统计。
-    const rows = query ? (matches || []).filter(item => catalog.stats.has(item.id))
+    const rows = resultQuery ? (matches || []).filter(item => catalog.stats.has(item.id))
       .map(item => ({ ...item, stats: catalog.stats.get(item.id) || item.stats })) : catalog.articles
     return libraryIds ? rows.filter(item => libraryIds.has(String(item.id))) : rows
-  }, [catalog, matches, libraryIds, query])
+  }, [catalog, matches, libraryIds, resultQuery])
 
   const selection = useMemo(() => ({ category: selectedCategory, tag: selectedTag }),
     [selectedCategory, selectedTag])
@@ -56,8 +65,7 @@ export default function useArticleResults({ query, category, tag, sort, view, li
     articles, source, selection, paramsFor,
     categories: filtered.categories,
     tags: filtered.tags,
-    failed: catalogQuery.isError || (!!query && searchQuery.isError),
-    loading: catalogQuery.isPending || (!!query && searchQuery.isPending),
+    failed, loading, updating, resultQuery,
     retry: () => {
       if (catalogQuery.isError) void catalogQuery.refetch()
       if (query && searchQuery.isError) void searchQuery.refetch()

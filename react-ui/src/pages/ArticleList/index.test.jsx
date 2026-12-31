@@ -187,6 +187,49 @@ const examples = [
   { ...posts[3], category: 'Rust', tags: ['编程'] },
 ]
 
+it('标签、分类和清除只过渡结果区，连续操作取消前一次动画，减少动态效果时直接更新', async () => {
+  articleApi.getList.mockResolvedValue({ articles: examples })
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  openList('/articles')
+  const results = (await screen.findByText('笔记 1')).closest('.archive-results')
+  const cancel = vi.fn()
+  results.animate = vi.fn(() => ({ cancel }))
+  fireEvent.click(screen.getByLabelText('筛选标签 RAG'))
+  expect(results.animate).toHaveBeenCalledTimes(1)
+  const [from, to] = results.animate.mock.calls[0][0]
+  expect(from.transform).toMatch(/^translateY\(\d+px\)$/)
+  expect(from.opacity).toBeLessThan(to.opacity)
+  fireEvent.click(screen.getByLabelText('筛选分类 HippoRAG'))
+  expect(cancel).toHaveBeenCalledTimes(1)
+  expect(results.animate).toHaveBeenCalledTimes(2)
+  fireEvent.click(screen.getByText('清除全部'))
+  expect(results.animate).toHaveBeenCalledTimes(3)
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  fireEvent.click(screen.getByLabelText('筛选标签 编程'))
+  expect(results.animate).toHaveBeenCalledTimes(3)
+  expect(screen.queryByText('笔记 1')).toBeNull()
+})
+
+it('异步换词时保留不可操作的原列表，收到结果后再过渡，空结果同样过渡', async () => {
+  let finish
+  articleApi.search.mockImplementationOnce(() => new Promise(done => { finish = done }))
+    .mockResolvedValueOnce({ articles: [], total: 0 })
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  const router = openList('/search')
+  const results = (await screen.findByText('笔记 1')).closest('.archive-results')
+  results.animate = vi.fn(() => ({ cancel: vi.fn() }))
+  await act(() => router.navigate('/search?q=parquet'))
+  expect(results.closest('[inert]')).not.toBeNull()
+  expect(results.animate).not.toHaveBeenCalled()
+  await act(async () => finish({ articles: [match], total: 1 }))
+  await waitFor(() => expect(results.animate).toHaveBeenCalledTimes(1))
+  expect(results.closest('[inert]')).toBeNull()
+  expect(screen.queryByText('笔记 1')).toBeNull()
+  await act(() => router.navigate('/search?q=nothing'))
+  await screen.findByText('未找到相关文章')
+  expect(results.animate).toHaveBeenCalledTimes(2)
+})
+
 it('关键词结果、侧栏和卡片使用同一批数据，切换条件不会重搜，卡片上的分类和标签独立可点', async () => {
   articleApi.getList.mockResolvedValue({ articles: examples })
   articleApi.search.mockResolvedValue({ articles: examples.slice(0, 3) })
