@@ -27,11 +27,13 @@ require_strings, check_time, check_metadata = _scope.require_strings, _scope.che
 ATTEMPTS = 3
 
 
-def git(root, *args, reason="git", timeout=60):
+def git(root, *args, reason="git", timeout=60, paths=None):
     env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_OPTIONAL_LOCKS="0")
     env.setdefault("GIT_SSH_COMMAND", "ssh -o BatchMode=yes -o ConnectTimeout=10")
     try:
-        result = subprocess.run(["git", "-C", str(root), *args], stdin=subprocess.DEVNULL,
+        payload = None if paths is None else b"".join(os.fsencode(p) + b"\0" for p in paths)
+        result = subprocess.run(["git", "-C", str(root), *args], input=payload,
+                                stdin=subprocess.DEVNULL if payload is None else None,
                                 capture_output=True, env=env, timeout=timeout, check=False)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise Problem(reason) from exc
@@ -96,19 +98,54 @@ def clean_history(root, tip):
         raise Problem("scope")
 
 
+def commit_identity(root):
+    # systemd 启动时可能没有交互式用户的 Git 配置。只为这次提交提供机器人身份。
+    try:
+        for role in ("GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT"):
+            git(root, "-c", "user.useConfigOnly=true", "var", role, reason="identity")
+    except Problem:
+        return ("-c", "user.name=SiaBao Backup", "-c", "user.email=backup@siabao.invalid")
+    return ()
+
+
+def inspect_staging(root, state):
+    # 不记录文件名、正文、远端地址或 Git 原始错误，部署核验也能发现阻塞。
+    staged = names(root, "diff", "--cached", "--no-renames", "--name-only", "-z")
+    if not staged:
+        return
+    deleted = names(root, "diff", "--cached", "--no-renames", "--diff-filter=D", "--name-only", "-z")
+    edited = names(root, "diff", "--no-renames", "--name-only", "-z")
+    state["staged"] = dict(Counter(category(p) if allowed(p) else "outside" for p in staged))
+    state["staged_deletions"] = len(deleted)
+    state["modified_after_stage"] = len(edited & staged)
+    state["conflicts"] = len(names(root, "diff", "--name-only", "--diff-filter=U", "-z"))
+    state["identity_fallback"] = bool(commit_identity(root))
+
+
+def commit_files(root, files):
+    # 新文件先登记意向，不将正文放进暂存区。由 Git 在一次提交中准备临时索引，
+    # 即使钩子、签名或提交失败，下一次请求也不会被备份自己留下的暂存内容挡住。
+    new = names(root, "ls-files", "-z", "--others", "--exclude-standard", "--", *CONTENT)
+    additions = sorted(new.intersection(files))
+    specs = ("--pathspec-from-file=-", "--pathspec-file-nul")
+    if additions:
+        git(root, "--literal-pathspecs", "add", "-N", *specs, paths=additions, reason="prepare")
+    if names(root, "diff", "--cached", "--no-renames", "--name-only", "-z"):
+        raise Problem("staged")
+    git(root, *commit_identity(root), "--literal-pathspecs", "commit", "--only", "-qm",
+        "内容备份 " + current_time(), *specs, paths=files, reason="commit")
+
+
 def perform(root, branch, upload, state):
     check_branch(root, branch)
     tip = remote_tip(root, branch)
     clean_history(root, tip)
-    if upload and git(root, "diff", "--cached", "--name-only"):
+    inspect_staging(root, state)
+    if upload and state.get("staged"):
         raise Problem("staged")
     files = changes(root)
     if upload and files:
-        for i in range(0, len(files), 80):
-            git(root, "--literal-pathspecs", "add", "-A", "--", *files[i:i + 80])
-        if any(not allowed(p) for p in names(root, "diff", "--cached", "--name-only", "-z")):
-            raise Problem("scope")
-        git(root, "commit", "-qm", "内容备份 " + current_time())
+        commit_files(root, files)
         clean_history(root, tip)
 
     head = git(root, "rev-parse", "HEAD")
@@ -126,6 +163,8 @@ def perform(root, branch, upload, state):
     state["pending"] = dict(Counter(category(name) for name in changed))
     if changed or git(root, "rev-parse", "HEAD") != head:
         raise Problem("changes")
+    if state.get("staged"):
+        raise Problem("staged")
     state["last_verified_at"] = current_time()
     if upload:
         state["last_backup_at"] = state["last_verified_at"]
@@ -176,7 +215,8 @@ def backup(root, branch, status, upload):
     for attempt in range(1, ATTEMPTS + 1):
         state["attempts"] = attempt
         try:
-            state.pop("pending", None)
+            for field in ("pending", "staged", "staged_deletions", "modified_after_stage", "conflicts", "identity_fallback"):
+                state.pop(field, None)
             perform(root, branch, upload, state)
             state.update(state="verified", reason="ok")
             break

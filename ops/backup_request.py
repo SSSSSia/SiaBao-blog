@@ -13,7 +13,7 @@ REPO = Path("/root/blog/sia-blog-content")
 STATUS = Path("/root/blog/.siabao-ops/backup.json")
 
 
-def write_receipt(started, state):
+def write_receipt(started, state, reason=None):
     path = STATUS.with_name("manual.json")
     temp = path.with_suffix(f".{os.getpid()}.tmp")
     result = {
@@ -21,6 +21,8 @@ def write_receipt(started, state):
         "started_at": started,
         "finished_at": None if state == "running" else content.current_time(),
     }
+    if reason:
+        result["reason"] = reason
     try:
         temp.write_text(json.dumps(result), encoding="utf-8")
         temp.replace(path)
@@ -44,16 +46,20 @@ def handle(client):
             started = content.current_time()
             write_receipt(started, "running")
             state = "failed"
+            reason = None
             try:
                 # 接受后即由宿主机独立完成，浏览器无须维持长连接。
                 client.sendall(b"accepted\n")
                 client.close()
                 if content.backup(REPO, "main", STATUS, upload=True) == 0:
                     state = "verified"
-                elif json.loads(STATUS.read_text("utf-8")).get("state") == "pending":
-                    state = "pending"
+                else:
+                    report = json.loads(STATUS.read_text("utf-8"))
+                    reason = report.get("reason")
+                    if report.get("state") == "pending":
+                        state = "pending"
             finally:
-                write_receipt(started, state)
+                write_receipt(started, state, reason)
     except content.Problem as exc:
         if client.fileno() >= 0:
             client.sendall(b"busy\n" if str(exc) == "busy" else b"unavailable\n")

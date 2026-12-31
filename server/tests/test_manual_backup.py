@@ -71,6 +71,18 @@ async def test_receipt_is_sanitized_and_interrupted_task_is_not_stuck(service, t
         assert (await http.get(URL)).json()["data"]["state"] == "failed"
 
 
+async def test_manual_job_retains_its_own_known_reason(service, tmp_path):
+    service.dependency_overrides[get_admin_user] = lambda: {}
+    now = datetime.now(UTC).isoformat()
+    (tmp_path / "manual.json").write_text(json.dumps({
+        "state": "failed", "started_at": now, "finished_at": now, "reason": "commit",
+    }))
+    (tmp_path / "backup.json").write_text(json.dumps({"mode": "verify", "state": "verified"}))
+    async with client(service) as http:
+        data = (await http.get(URL)).json()["data"]
+        assert "本地提交" in data["detail"]
+
+
 @pytest.mark.skipif(os.name != "posix", reason="生产 Linux 套接字")
 async def test_start_only_fixed_request_and_reject_duplicate(service, tmp_path):
     received = []

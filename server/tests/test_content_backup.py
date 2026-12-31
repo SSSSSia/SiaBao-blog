@@ -297,6 +297,46 @@ def test_pending_staged_deletion_cannot_look_backed_up_or_be_pushed(setup):
     assert git(remote, "rev-parse", "main") == original
 
 
+def test_stage_diagnostics_count_only_and_preserve_work_in_progress(setup):
+    repo, remote, perform = setup
+    tip = git(remote, "rev-parse", "main")
+    git(repo, "add", "--", "server/data/posts/a.md", "server/.env", "server/data/likes.json")
+    write(repo / "server/data/posts/a.md", "编辑尚未结束")
+    before = git(repo, "ls-files", "--stage")
+    for mode in ("verify", "backup"):
+        state = perform(mode, success=False)
+        assert state["staged"] == {"posts": 1, "outside": 1, "counters": 1}
+        assert state["modified_after_stage"] == 1 and state["staged_deletions"] == 0
+        assert "a.md" not in str(state) and ".env" not in str(state)
+        assert git(repo, "ls-files", "--stage") == before
+        assert git(remote, "rev-parse", "main") == tip
+
+
+def test_failed_commit_does_not_block_next_backup(setup):
+    repo, remote, perform = setup
+    before = git(remote, "rev-parse", "main")
+    hook = repo / ".git/hooks/pre-commit"
+    write(hook, "#!/bin/sh\nexit 1\n")
+    hook.chmod(0o755)
+    result = perform("backup", success=False)
+    assert result["reason"] == "commit"
+    assert git(repo, "diff", "--cached", "--name-only") == ""
+    assert git(remote, "rev-parse", "main") == before
+    hook.unlink()
+    assert perform("backup")["state"] == "verified"
+    assert git(repo, "rev-parse", "HEAD") == git(remote, "rev-parse", "main") != before
+
+
+def test_missing_git_identity_uses_local_backup_identity_only(setup):
+    repo, _, perform = setup
+    git(repo, "config", "user.useConfigOnly", "true")
+    git(repo, "config", "user.name", "")
+    git(repo, "config", "user.email", "")
+    assert perform("backup")["state"] == "verified"
+    assert git(repo, "log", "-1", "--format=%an") == "SiaBao Backup"
+    assert git(repo, "config", "user.name") == ""
+
+
 def test_error_after_pending_retry_keeps_the_final_failure(monkeypatch, tmp_path):
     module = runpy.run_path(str(SCRIPT))
     attempts = iter(["changes", "push", "push"])

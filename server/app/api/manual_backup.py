@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from app.api.deps import get_admin_user
 from app.core import R
 from app.schemas.backup import Confirmation
-from app.services.operations import _timestamp
+from app.services.operations import BACKUP_MESSAGES, _timestamp
 
 router = APIRouter(tags=["Backup"])
 STATES = {
@@ -47,7 +47,12 @@ def status(directory: Path | None):
             if end < started:
                 raise ValueError("time")
             finished = end.isoformat()
-        result.update(state=state, detail=STATES[state], started_at=started.isoformat(), finished_at=finished)
+        detail = STATES[state]
+        if state == "failed":
+            detail = BACKUP_MESSAGES.get(record.get("reason"), detail)
+        if state == "pending" and record.get("reason") == "unpushed":
+            detail = "已有本地提交，等待推送"
+        result.update(state=state, detail=detail, started_at=started.isoformat(), finished_at=finished)
     except FileNotFoundError:
         pass
     except (OSError, KeyError, ValueError, TypeError, OverflowError):

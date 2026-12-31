@@ -128,6 +128,21 @@ def test_disk_thresholds_backup_pending_failure_expired_and_recovery(monkeypatch
         assert operations.disk_status()["state"] == expected
 
 
+def test_backup_report_keeps_stage_blocker_visible_after_read_only_verify(monkeypatch, tmp_path):
+    path = tmp_path / "backup.json"
+    monkeypatch.setenv("BLOG_BACKUP_STATUS", str(path))
+    path.write_text(json.dumps({
+        "state": "pending", "mode": "verify", "checked_at": datetime.now(UTC).isoformat(),
+        "staged": {"posts": 4, "outside": 1, "private-name": 2}, "staged_deletions": 2,
+        "modified_after_stage": 1, "pending": {"posts": 4},
+    }), encoding="utf-8")
+    result = operations.backup_status()
+    assert result["state"] == "error"
+    assert "文章与版本 4" in result["detail"] and "范围外 1" in result["detail"]
+    assert "删除 2" in result["detail"] and "暂存后又修改 1" in result["detail"]
+    assert "private" not in str(result)
+
+
 async def test_only_admin_refreshes_deduplicated_checks_and_recovery(monkeypatch):
     app = FastAPI()
     app.include_router(health.router)
