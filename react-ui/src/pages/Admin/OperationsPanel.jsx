@@ -62,18 +62,21 @@ export default function OperationsPanel() {
         <RotateCw size={14} aria-hidden="true" />{busy ? '检查中' : '重新检查'}
       </button>
     </div>
-    {report && <div id={id} hidden={!open}>
-      <ul className="ops-list">
-        {report.checks.map(row => <li key={row.key}>
-          <StatusIcon state={row.state} />
-          <div>
-            <strong>{name(row.key)}</strong>
-            <p>{row.detail}</p>
-            {row.key === 'backup' && <BackupActions open={open} revision={revision} onSettled={recheck} />}
-          </div>
-        </li>)}
-      </ul>
-      <p className="ops-note">服务器每 15 分钟检查一次，时间为北京时间。备份状态来自最近一次任务或发布核验，重新检查只读取回执。</p>
+    {/* 折叠时保留备份任务的轮询，同时让内部控件立即退出键盘导航。 */}
+    {report && <div id={id} className="ops-fold" inert={!open} aria-hidden={!open}>
+      <div className="ops-details">
+        <ul className="ops-list">
+          {report.checks.map(row => <li key={row.key}>
+            <StatusIcon state={row.state} />
+            <div>
+              <strong>{name(row.key)}</strong>
+              <p>{row.detail}</p>
+              {row.key === 'backup' && <BackupActions open={open} revision={revision} onSettled={recheck} />}
+            </div>
+          </li>)}
+        </ul>
+        <p className="ops-note">服务器每 15 分钟检查一次，时间为北京时间。备份状态来自最近一次任务或发布核验，重新检查只读取回执。</p>
+      </div>
     </div>}
   </section>
 }

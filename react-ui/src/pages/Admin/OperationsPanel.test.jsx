@@ -37,6 +37,31 @@ it('异常可展开查看，再次核验后展示已恢复的项目', async () =
   expect(get.mock.calls).toEqual([[false], [true]])
 })
 
+it('运行详情收起时立即退出焦点顺序，快速反向展开仍复用同一组备份按钮', async () => {
+  vi.spyOn(statisticsApi, 'getOperations').mockResolvedValue(snapshot)
+  vi.spyOn(backupApi, 'status').mockResolvedValue({ configured: true, state: 'idle' })
+  render(<OperationsPanel />)
+  const toggle = await screen.findByRole('button', { name: /2 项需关注/ })
+  const panel = document.getElementById(toggle.getAttribute('aria-controls'))
+  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  expect(panel).toHaveAttribute('inert')
+  expect(panel).toHaveAttribute('aria-hidden', 'true')
+  expect(screen.queryByRole('button', { name: '下载备份' })).toBeNull()
+
+  fireEvent.click(toggle)
+  const download = screen.getByRole('button', { name: '下载备份' })
+  expect(panel).not.toHaveAttribute('inert')
+  expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  fireEvent.click(toggle)
+  expect(panel).toHaveAttribute('inert')
+  expect(panel).not.toHaveAttribute('hidden')
+  expect(download).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '下载备份' })).toBeNull()
+  expect(screen.getByRole('button', { name: '重新检查' })).toBeEnabled()
+  await act(async () => fireEvent.click(toggle))
+  expect(screen.getByRole('button', { name: '下载备份' })).toBe(download)
+})
+
 it('备份完成后重新读取站点状态，收起时仍跟进任务，重新检查不会发起备份', async () => {
   const get = vi.spyOn(statisticsApi, 'getOperations').mockResolvedValueOnce(snapshot)
     .mockResolvedValue({ ...snapshot, checks: snapshot.checks.map(row => ({ ...row, state: 'ok', detail: '已核验' })) })

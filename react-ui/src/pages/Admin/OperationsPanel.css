@@ -15,6 +15,14 @@
 .ops-heading time, .ops-note, .ops-list p { font-size: .76rem; margin: 0; color: #626475; }
 .ops-heading time { margin-left: auto; white-space: nowrap; }
 .ops-expand[aria-expanded=true] .ops-arrow { transform: rotate(180deg); }
+.ops-fold { display: grid; grid-template-rows: 1fr; }
+.ops-fold[inert] { grid-template-rows: 0fr; opacity: 0; }
+.ops-details { min-height: 0; overflow: hidden; }
+.ops-fold, .ops-arrow { transition: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .ops-fold { transition: grid-template-rows 250ms cubic-bezier(.22, .8, .25, 1), opacity 180ms ease; }
+  .ops-arrow { transition: transform 220ms cubic-bezier(.22, .8, .25, 1); }
+}
 .ops .ops-recheck {
   padding: 7px 10px;
   gap: 5px;

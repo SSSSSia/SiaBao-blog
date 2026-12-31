@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, ChevronDown, RotateCw } from 'lucide-react'
 import Select from '../../components/ui/Select'
+import SelectionIndicator from '../../components/ui/SelectionIndicator'
 import { statisticsApi } from '../../api/statistics'
 import './AudiencePanel.css'
 
@@ -98,7 +99,7 @@ function Report({ data, selection, select }) {
   </>
 }
 
-function LoadReport({ days, selection, select, retry }) {
+function LoadReport({ days, loadingHeight, selection, select, retry }) {
   const [data, setData] = useState(null)
   const [failed, setFailed] = useState(false)
   useEffect(() => {
@@ -109,23 +110,32 @@ function LoadReport({ days, selection, select, retry }) {
     return () => { active = false }
   }, [days])
   if (failed) return <p role="alert">访问统计暂时无法加载。<button type="button" onClick={retry}>重试</button></p>
-  if (!data) return <p className="audience-note" role="status">正在加载访问统计…</p>
+  if (!data) return <p className="audience-note" role="status" style={{ minHeight: loadingHeight }}>正在加载访问统计…</p>
   return <Report data={data} selection={selection} select={select} />
 }
 
 export default function AudiencePanel() {
-  const [days, setDays] = useState(7)
+  const report = useRef(null)
+  const [{ days, revision, loadingHeight }, setRequest] = useState({ days: 7, revision: 0 })
   const [selection, select] = useState('')
-  const [revision, update] = useState(0)
-  const retry = () => update(n => n + 1)
+  function load(period) {
+    // 切换或刷新时只保留高度，避免报表卸载导致页面滚动位置跳动。
+    const height = report.current.offsetHeight
+    setRequest(prev => ({ days: period, revision: prev.revision + 1, loadingHeight: height }))
+  }
+  const retry = () => load(days)
   return <section className="audience" aria-label="访问与阅读">
     <div className="audience-controls">
       <h3>访问与阅读</h3>
       <div className="audience-period">
-        {[7, 30].map(n => <button type="button" key={n} aria-pressed={n === days} onClick={() => setDays(n)}>{n} 天</button>)}
+        <SelectionIndicator active={days} />
+        {[7, 30].map(n => <button type="button" key={n} aria-pressed={n === days}
+          onClick={() => { if (n !== days) load(n) }}>{n} 天</button>)}
       </div>
       <button type="button" className="audience-refresh" onClick={retry} aria-label="刷新访问统计"><RotateCw size={15} /></button>
     </div>
-    <LoadReport key={days + '-' + revision} days={days} selection={selection} select={select} retry={retry} />
+    <div ref={report} className="audience-report">
+      <LoadReport key={revision} days={days} loadingHeight={loadingHeight} selection={selection} select={select} retry={retry} />
+    </div>
   </section>
 }

@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import { statisticsApi } from '../../api/statistics'
 import AudiencePanel from './AudiencePanel'
@@ -29,6 +30,61 @@ it('近 7 天可切换至单篇与近 30 天，未覆盖时间不伪造数据', 
   fireEvent.click(screen.getByText('30 天'))
   expect(await screen.findByLabelText('2026-12-01，暂无记录')).toBeInTheDocument()
   expect(get.mock.calls.map(args => args[0])).toEqual([7, 30])
+})
+
+it('日期按钮共用滑块，键盘连续切换期间保留报表高度，不展示旧数据或迟到结果', async () => {
+  const user = userEvent.setup()
+  let finishMonth, finishWeek
+  const get = vi.spyOn(statisticsApi, 'getActivity')
+    .mockResolvedValueOnce(sample(7))
+    .mockImplementationOnce(() => new Promise(resolve => { finishMonth = resolve }))
+    .mockImplementationOnce(() => new Promise(resolve => { finishWeek = resolve }))
+  const { container } = render(<AudiencePanel />)
+  await screen.findByText('25%')
+  const week = screen.getByRole('button', { name: '7 天', pressed: true })
+  const month = screen.getByRole('button', { name: '30 天', pressed: false })
+  const marker = container.querySelector('.audience-period .selection-indicator')
+  expect(marker).toHaveAttribute('aria-hidden', 'true')
+  const report = container.querySelector('.audience-report')
+  Object.defineProperty(report, 'offsetHeight', { value: 563 })
+
+  month.focus()
+  await user.keyboard('{Enter}')
+  expect(month).toHaveFocus()
+  expect(month).toHaveAttribute('aria-pressed', 'true')
+  expect(week).toHaveAttribute('aria-pressed', 'false')
+  expect(screen.getByRole('status')).toHaveStyle({ minHeight: '563px' })
+  expect(screen.queryByText('25%')).toBeNull()
+  expect(screen.queryByLabelText('逐日趋势')).toBeNull()
+
+  await user.click(week)
+  expect(week).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByRole('status')).toHaveStyle({ minHeight: '563px' })
+  expect(marker).toBeInTheDocument()
+  await act(async () => finishWeek({ ...sample(7), finished: 2 }))
+  expect(screen.getByText('50%')).toBeVisible()
+  expect(screen.queryByText('正在加载访问统计…')).toBeNull()
+  await act(async () => finishMonth(sample(30)))
+  expect(screen.getByText('50%')).toBeVisible()
+  expect(screen.queryByLabelText('2026-12-01，暂无记录')).toBeNull()
+  await user.click(week)
+  expect(get.mock.calls.map(args => args[0])).toEqual([7, 30, 7])
+})
+
+it('切换周期失败后可重试当前周期，不回显上次报表', async () => {
+  const get = vi.spyOn(statisticsApi, 'getActivity')
+    .mockResolvedValueOnce(sample(7))
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce(sample(30))
+  render(<AudiencePanel />)
+  await screen.findByText('25%')
+  fireEvent.click(screen.getByRole('button', { name: '30 天' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('暂时无法加载')
+  expect(screen.queryByText('25%')).toBeNull()
+  expect(screen.getByRole('button', { name: '30 天', pressed: true })).toBeEnabled()
+  fireEvent.click(screen.getByText('重试'))
+  expect(await screen.findByLabelText('2026-12-01，暂无记录')).toBeVisible()
+  expect(get.mock.calls.map(args => args[0])).toEqual([7, 30, 30])
 })
 
 it('统计加载失败后独立重试，不用零值冒充缺失的历史数据', async () => {
