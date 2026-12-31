@@ -58,7 +58,7 @@ export default function Projects() {
   return (
     <div className="page">
       <Header />
-      <main className="main projects">
+      <main className="main projects page-reveal">
         <div className="container">
           <div className="projects-heading">
             <h1>项目</h1>

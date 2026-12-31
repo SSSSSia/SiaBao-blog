@@ -154,7 +154,7 @@ export default function Series() {
   return (
     <div className="page">
       <Header />
-      <main className="container series-main">{content}</main>
+      <main key={slug} className="container series-main page-reveal">{content}</main>
       <Footer />
     </div>
   )

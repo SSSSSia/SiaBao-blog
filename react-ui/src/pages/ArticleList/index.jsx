@@ -182,7 +182,7 @@ export default function ArticleList({ searchPage = false }) {
   return (
     <div className="archive">
       <Header />
-      <main className="container archive-grid">
+      <main className="container archive-grid page-reveal">
         <div className="archive-main">
           <div className="archive-heading">
             <h1>{searchPage ? '文章搜索' : '全部文章'}</h1>

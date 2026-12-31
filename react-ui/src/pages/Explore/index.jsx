@@ -17,7 +17,7 @@ export default function Explore() {
   return (
     <div className="page">
       <Header />
-      <main className="main explore-main">
+      <main className="main explore-main page-reveal">
         <div className="container">
           <div className="explore-heading">
             <h1>探索</h1>

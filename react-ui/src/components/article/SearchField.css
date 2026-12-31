@@ -121,6 +121,7 @@ mark {
   width: min(580px, 100% - 1.5rem);
   max-height: 84dvh;
   margin: min(14dvh, 7rem) auto auto;
+  transition: none;
   border-radius: 14px;
   border: 1px solid var(--bg-tertiary);
   background: var(--bg-primary);
@@ -137,6 +138,20 @@ mark {
 }
 .reader-search--quick .reader-search-panel { border: 0; }
 @media (prefers-reduced-motion: no-preference) {
+  .quick-search-dialog {
+    transform-origin: top center;
+    transition: opacity 180ms ease, transform 220ms cubic-bezier(.22, .8, .25, 1);
+  }
+  .quick-search-dialog::backdrop { transition: opacity 180ms ease; }
+  @starting-style {
+    .quick-search-dialog[open] { opacity: 0; transform: translateY(-10px) scale(.985); }
+    .quick-search-dialog[open]::backdrop { opacity: 0; }
+  }
+  .quick-search-dialog[inert], .quick-search-dialog[inert]::backdrop {
+    opacity: 0;
+    transition-duration: 140ms;
+  }
+  .quick-search-dialog[inert] { transform: translateY(-6px) scale(.99); }
   .reader-search-bar {
     transition: border-color 170ms ease, box-shadow 200ms cubic-bezier(.22, .8, .25, 1);
   }

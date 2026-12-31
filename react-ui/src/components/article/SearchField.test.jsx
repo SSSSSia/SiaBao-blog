@@ -167,6 +167,56 @@ it('最近搜索去重、限量，可用方向键回车选中和一键清空', (
   expect(recentSearches()).toEqual([])
 })
 
+it('全站搜索只在隐藏滚动条会改变布局时保留占位，关闭和卸载后还原', () => {
+  const root = document.documentElement
+  const original = root.style.scrollbarGutter
+  const overflow = document.body.style.overflow
+  root.style.scrollbarGutter = 'auto'
+  document.body.style.overflow = 'auto'
+  const width = vi.spyOn(root, 'clientWidth', 'get').mockReturnValue(window.innerWidth - 15)
+  const { unmount } = render(<MemoryRouter><Header /></MemoryRouter>)
+  const button = screen.getByRole('button', { name: '全站搜索' })
+  try {
+    fireEvent.click(button)
+    expect(document.body.style.overflow).toBe('hidden')
+    expect(root.style.scrollbarGutter).toBe('stable')
+    fireEvent.click(screen.getByText('取消'))
+    expect(root.style.scrollbarGutter).toBe('auto')
+    expect(document.body.style.overflow).toBe('auto')
+    width.mockReturnValue(window.innerWidth)
+    fireEvent.click(button)
+    expect(root.style.scrollbarGutter).toBe('auto')
+    fireEvent.click(screen.getByRole('dialog'))
+    width.mockReturnValue(window.innerWidth - 15)
+    fireEvent.click(button)
+    unmount()
+    expect(root.style.scrollbarGutter).toBe('auto')
+    expect(document.body.style.overflow).toBe('auto')
+  } finally {
+    root.style.scrollbarGutter = original
+    document.body.style.overflow = overflow
+  }
+})
+
+it('退出全站搜索时保持背景锁定，淡出后恢复焦点，只关闭一次', async () => {
+  render(<MemoryRouter><Header /><RoutePath /></MemoryRouter>)
+  const button = screen.getByRole('button', { name: '全站搜索' })
+  button.focus()
+  fireEvent.click(button)
+  const dialog = screen.getByRole('dialog')
+  let finish
+  const finished = new Promise(resolve => { finish = resolve })
+  dialog.getAnimations = vi.fn(() => [{ transitionProperty: 'opacity', finished }])
+  press(screen.getByRole('combobox'), 'Escape')
+  expect(dialog).toBeInTheDocument()
+  expect(document.body.style.overflow).toBe('hidden')
+  fireEvent.click(dialog)
+  expect(dialog.getAnimations).toHaveBeenCalledTimes(1)
+  await act(async () => finish())
+  expect(dialog).not.toBeInTheDocument()
+  expect(button).toHaveFocus()
+})
+
 it('Ctrl+K 唤起搜索，忽略迟到结果，按文本高亮并用键盘定位首节', async () => {
   let finishOld
   const api = vi.spyOn(articleApi, 'search')

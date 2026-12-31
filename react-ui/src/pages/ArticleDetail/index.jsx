@@ -507,7 +507,7 @@ function ArticlePage({ id, path }) {
       </div>
 
       <main className='main article-detail-main'>
-        <div className={`container article-detail-grid${headings.length ? '' : ' no-outline'}`}>
+        <div className={`container article-detail-grid page-reveal${headings.length ? '' : ' no-outline'}`}>
           <div className='article-detail-content'>
             <article className='article-detail'>
               <div className='reading-topline'>
