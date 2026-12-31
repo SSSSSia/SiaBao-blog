@@ -1,7 +1,7 @@
-/* 榜单和左下角图例各自滚动，给窄屏与横屏保留可操作的画布。 */
+/* 榜单在画布内独立滚动，保留上下边距。 */
 .constellation-trending.github-trends {
   width: min(236px, calc(100% - 32px));
-  max-height: calc(100% - 84px);
+  max-height: calc(100% - 2 * var(--space-2));
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -10,20 +10,6 @@
   font-variant-numeric: tabular-nums;
 }
 .github-trends:has(.constellation-trending-header[aria-expanded=false]) { width: fit-content; }
-.github-trends:has(~ .constellation-legend:not(.is-collapsed)) { max-height: calc(65% - 22px); }
-.github-trends ~ .constellation-legend { --legend-height: calc(35cqh - 22px); }
-/* 手机横屏全屏时画布可能只有 150px 高，上下分区会挤掉整个分类列表。 */
-@container (height < 320px) {
-  .constellation-trending.github-trends:has(~ .constellation-legend) {
-    max-height: calc(100% - 2 * var(--space-2));
-    max-width: calc(50% - var(--space-2) - 6px);
-  }
-  .github-trends ~ .constellation-legend {
-    --legend-height: calc(100cqh - 2 * var(--space-2));
-    left: auto;
-    right: var(--space-2);
-  }
-}
 .github-trends .constellation-trending-header { flex: none; min-height: 32px; padding: 4px; }
 .github-trends .constellation-trending-header[aria-expanded=false] svg:last-child { transform: rotate(-90deg); }
 .github-trends .trend-scroll {
@@ -36,7 +22,6 @@
 .github-trends .constellation-trending-tabs { margin: 3px 0 6px; }
 .github-trends .constellation-trending-tab { min-height: 30px; }
 @media (prefers-reduced-motion: no-preference) {
-  .constellation-trending.github-trends { transition: max-height 240ms ease; }
   .github-trends .constellation-trending-tabs { position: relative; }
   .github-trends .constellation-trending-tabs::before {
     content: '';
@@ -61,7 +46,7 @@
   @supports (interpolate-size: allow-keywords) and (transition-behavior: allow-discrete) {
     .constellation-trending.github-trends {
       interpolate-size: allow-keywords;
-      transition: width 230ms cubic-bezier(.22, .61, .36, 1), max-height 240ms ease;
+      transition: width 230ms cubic-bezier(.22, .61, .36, 1);
     }
     .github-trends :is(.trend-history-fold, .constellation-trending-list > li:nth-child(n+11)) {
       min-height: 0;

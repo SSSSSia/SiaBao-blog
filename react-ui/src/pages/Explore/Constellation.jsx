@@ -1,13 +1,13 @@
 /**
  * Constellation — 知识星图主组件
  * 挂载 Canvas + 编排 useConstellation hook 与 DOM 面板 / 浮层。
- * 工具栏含：搜索框、复位、刷新、同步 GitHub。
- * 舞台叠层：上升榜侧栏、分类图例、悬停浮层、下钻面板。
+ * 工具栏含：搜索框、复位、刷新、同步 GitHub、全屏及趋势分类筛选。
+ * 舞台叠层：上升榜侧栏、悬停浮层、下钻面板。
  * 深链：?focus= / ?select= 写入 URL，可分享 / 前进后退。
  * 主题跟随全站阅读偏好。
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AlertCircle, ChevronRight, Expand, Focus, Maximize2, Minimize2, RefreshCw, Github } from 'lucide-react';
 
@@ -15,7 +15,7 @@ import HoverTooltip from './constellation/HoverTooltip';
 import NodePanel from './constellation/NodePanel';
 import SearchBox from './constellation/SearchBox';
 import TrendingSidebar from './constellation/TrendingSidebar';
-import CategoryLegend from './constellation/CategoryLegend';
+import TrendCategoryFilter from './constellation/TrendCategoryFilter';
 import { useConstellation } from './constellation/useConstellation';
 import { resolveNodeId } from './exploreData';
 import './Constellation.css';
@@ -69,6 +69,10 @@ export default function Constellation({ view = 'mine' }) {
     getNeighbors,
     handlers,
   } = useConstellation(canvasRef, containerRef, isFullscreen, view);
+
+  const visibleNodes = useMemo(() => hiddenCategories.size
+    ? allNodes.filter(node => !hiddenCategories.has(node.category))
+    : allNodes, [allNodes, hiddenCategories]);
 
   // ---- URL 深链：?focus= 与 ?select= ----
   const [searchParams, setSearchParams] = useSearchParams();
@@ -166,7 +170,7 @@ export default function Constellation({ view = 'mine' }) {
         e.preventDefault();
         const cur = selectedId;
         if (!cur) {
-          const top = [...allNodes].sort((a, b) => (b.momentum || 0) - (a.momentum || 0))[0];
+          const top = [...visibleNodes].sort((a, b) => (b.momentum || 0) - (a.momentum || 0))[0];
           if (top) flyToNode(top.id);
           return;
         }
@@ -187,7 +191,7 @@ export default function Constellation({ view = 'mine' }) {
         if (selectedId) enterFocus(selectedId);
       }
     },
-    [selectedId, allNodes, getNeighbors, flyToNode, enterFocus],
+    [selectedId, visibleNodes, getNeighbors, flyToNode, enterFocus],
   );
 
   const showHoverTip = !!hoveredNode && !selectedNode;
@@ -199,7 +203,7 @@ export default function Constellation({ view = 'mine' }) {
       }`}
     >
       <div className='constellation-toolbar'>
-        <SearchBox nodes={allNodes} flyToNode={flyToNode} />
+        <SearchBox nodes={visibleNodes} flyToNode={flyToNode} />
         <div className='constellation-hint'>
           {focusId && focusedNode ? (
             <button
@@ -288,6 +292,15 @@ export default function Constellation({ view = 'mine' }) {
             {isFullscreen ? <Minimize2 size={15} /> : <Expand size={15} />}
             <span className='constellation-refresh-text'>{isFullscreen ? '退出全屏' : '全屏'}</span>
           </button>
+          {trends && allNodes.length > 0 && (
+            <TrendCategoryFilter
+              nodes={allNodes}
+              hiddenCategories={hiddenCategories}
+              toggleCategory={toggleCategory}
+              showAllCategories={showAllCategories}
+              getCategoryColor={getCategoryColor}
+            />
+          )}
         </div>
       </div>
 
@@ -315,6 +328,13 @@ export default function Constellation({ view = 'mine' }) {
               <span /> <span /> <span /> <span /> <span />
             </div>
             <p>{refreshingForce ? '正在同步 GitHub 趋势，可能需要数十秒…' : '正在构建星图…'}</p>
+          </div>
+        )}
+
+        {!loading && !error && allNodes.length > 0 && !visibleNodes.length && (
+          <div className='constellation-state' role='status'>
+            <p>已隐藏所有分类</p>
+            <button type='button' className='constellation-refresh' onClick={showAllCategories}>显示所有节点</button>
           </div>
         )}
 
@@ -355,15 +375,6 @@ export default function Constellation({ view = 'mine' }) {
           <TrendingSidebar nodes={allNodes} trends={meta.trends} flyToNode={flyToNode} />
         )}
 
-        {/* 分类图例 */}
-        <CategoryLegend
-          nodes={allNodes}
-          hiddenCategories={hiddenCategories}
-          toggleCategory={toggleCategory}
-          showAllCategories={showAllCategories}
-          getCategoryColor={getCategoryColor}
-        />
-
         {/* 选中下钻面板（关闭时延迟卸载以播放退场动画） */}
         {panelNode && (
           <NodePanel
@@ -381,7 +392,7 @@ export default function Constellation({ view = 'mine' }) {
 
       {/* 无障碍兜底：可聚焦的节点列表（读屏 + 键盘双路径） */}
       <ConstellationA11yList
-        nodes={allNodes}
+        nodes={visibleNodes}
         selectedId={selectedId}
         onSelect={(id) => {
           flyToNode(id);

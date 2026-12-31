@@ -20,6 +20,7 @@ beforeEach(() => {
   vi.stubGlobal('matchMedia', () => ({ matches: true }))
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ setTransform: vi.fn() })
+  vi.mocked(streamNodeInsight).mockImplementation((_id, { onDelta }) => onDelta('示例解读'))
   vi.spyOn(articleApi, 'getList').mockResolvedValue({ articles: [
     { id: 'a', title: 'GraphRAG 构建', status: 'published', tags: ['GraphRAG'] },
   ] })
@@ -35,25 +36,98 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-it('收起分类时整个内容区不可操作，再展开保留筛选结果', async () => {
+it('我的知识图谱不显示分类栏或筛选入口，旧图例偏好不影响文章和概念', async () => {
+  localStorage.setItem('explore_legend_collapsed', '0')
   openView('mine', '')
-  const toggle = await screen.findByRole('button', { name: '展开分类图例' })
-  const body = document.getElementById(toggle.getAttribute('aria-controls'))
-  expect(body).toHaveAttribute('inert')
-  fireEvent.click(toggle)
-  expect(body).not.toHaveAttribute('inert')
-  const item = body.querySelector('button')
+  const nodes = await screen.findByRole('list', { name: '星图节点列表' })
+  expect(nodes).toHaveTextContent('文章')
+  expect(nodes).toHaveTextContent('概念')
+  expect(screen.queryByRole('group', { name: '分类显隐' })).toBeNull()
+  expect(screen.queryByRole('button', { name: /分类筛选/ })).toBeNull()
+})
+
+it('技术趋势只在工具栏提供分类筛选，关闭后保持筛选，可一次显示全部', async () => {
+  localStorage.setItem('explore_legend_collapsed', '0')
+  vi.mocked(exploreApi.getGraph).mockResolvedValue({ graph: {
+    nodes: [
+      { id: 'gh:org/repo', label: 'trending', category: 'GitHub', sources: ['github'] },
+      { id: 'topic', label: 'Rust', category: '语言', sources: ['curated'] },
+    ], edges: [{ source: 'topic', target: 'gh:org/repo' }], meta: {},
+  } })
+  openView('trends', 'view=trends')
+  const trigger = await screen.findByRole('button', { name: '分类筛选' })
+  expect(trigger.closest('.constellation-toolbar')).not.toBeNull()
+  expect(screen.queryByRole('group', { name: '分类显隐' })).toBeNull()
+  const panel = document.getElementById(trigger.getAttribute('aria-controls'))
+  expect(panel).toHaveAttribute('inert')
+  fireEvent.click(trigger)
+  const item = screen.getByRole('button', { name: 'GitHub，1 个节点', pressed: true })
   fireEvent.click(item)
   expect(item).toHaveAttribute('aria-pressed', 'false')
-  expect(body).toContainElement(screen.getByRole('button', { name: '显示全部' }))
-  fireEvent.click(toggle)
-  expect(body).toHaveAttribute('inert')
-  expect(toggle).toHaveAttribute('aria-expanded', 'false')
-  expect(localStorage.getItem('explore_legend_collapsed')).toBe('1')
-  fireEvent.click(toggle)
+  expect(trigger).toHaveAccessibleName('分类筛选，已隐藏 1 类')
+  await waitFor(() => {
+    const { nodes, edges } = vi.mocked(draw).mock.lastCall[1]
+    expect(nodes.map(n => n.id)).toEqual(['topic'])
+    expect(edges).toHaveLength(0)
+  })
+  expect(screen.getByRole('list', { name: '星图节点列表' })).not.toHaveTextContent('trending')
+  fireEvent.pointerDown(screen.getByRole('application'))
+  expect(panel).toHaveAttribute('inert')
+  expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  fireEvent.click(trigger)
   expect(item).toHaveAttribute('aria-pressed', 'false')
   fireEvent.click(screen.getByRole('button', { name: '显示全部' }))
   expect(item).toHaveAttribute('aria-pressed', 'true')
+  expect(trigger).toHaveAccessibleName('分类筛选')
+  await waitFor(() => expect(vi.mocked(draw).mock.lastCall[1].nodes).toHaveLength(2))
+})
+
+it('隐藏的项目不参与搜索，从飙升榜定位时只恢复对应分类', async () => {
+  vi.mocked(exploreApi.getGraph).mockResolvedValue({
+    graph: {
+      nodes: [
+        { id: 'gh:org/repo', label: 'trending', category: 'GitHub', sources: ['github'] },
+        { id: 'topic', label: 'Rust', category: '语言', sources: ['curated'] },
+      ],
+      edges: [], meta: {},
+    },
+    trends: { daily: { items: [{ repo: 'org/repo', rank: 1, stars: 123 }] } },
+  })
+  openView('trends', 'view=trends')
+  const trigger = await screen.findByLabelText('分类筛选')
+  fireEvent.click(trigger)
+  fireEvent.click(screen.getByLabelText('GitHub，1 个节点'))
+  fireEvent.click(screen.getByLabelText('语言，1 个节点'))
+  fireEvent.click(trigger)
+  expect(screen.getByText('显示所有节点')).toBeVisible()
+  const input = screen.getByLabelText('搜索星图节点')
+  fireEvent.change(input, { target: { value: 'trending' } })
+  expect(screen.queryByRole('option')).toBeNull()
+  fireEvent.click(screen.getByText('GitHub 飙升榜'))
+  fireEvent.click(screen.getByLabelText(/在图中定位 org\/repo/))
+  expect(trigger).toHaveAccessibleName('分类筛选，已隐藏 1 类')
+  expect(screen.queryByText('显示所有节点')).toBeNull()
+  await waitFor(() => expect(vi.mocked(draw).mock.lastCall[1].nodes.map(n => n.id)).toEqual(['gh:org/repo']))
+  fireEvent.focus(input)
+  expect(screen.getByRole('option')).toHaveTextContent('trending')
+})
+
+it('筛选弹层优先响应 Esc，隐藏当前节点才退出对应的聚焦和详情', async () => {
+  openView('trends', 'view=trends&focus=gh%3Aorg%2Frepo&select=gh%3Aorg%2Frepo')
+  await screen.findByRole('region', { name: '节点详情' })
+  fireEvent.click(screen.getByLabelText('全屏放大'))
+  const trigger = screen.getByLabelText('分类筛选')
+  fireEvent.click(trigger)
+  fireEvent.keyDown(screen.getByLabelText('GitHub，1 个节点'), { key: 'Escape' })
+  expect(trigger).toHaveFocus()
+  expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  expect(screen.getByLabelText('退出全屏')).toBeInTheDocument()
+  expect(screen.getByLabelText('退出聚焦')).toBeInTheDocument()
+  fireEvent.click(trigger)
+  fireEvent.click(screen.getByLabelText('GitHub，1 个节点'))
+  await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('?view=trends'))
+  expect(screen.queryByLabelText('退出聚焦')).toBeNull()
+  expect(screen.getByText('显示全部')).toBeEnabled()
 })
 
 it('文章入口能打开实际图谱节点和相关论文，站内新增节点不发起无效 AI 请求', async () => {

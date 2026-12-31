@@ -14,6 +14,7 @@
 
 /* ---------- 工具栏 ---------- */
 .constellation-toolbar {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -76,6 +77,8 @@
   transition: var(--transition-base);
 }
 
+.constellation-toolbar .constellation-refresh { min-height: 32px; }
+
 .constellation-refresh:hover:not(:disabled) {
   border-color: var(--color-gray-400);
   color: var(--text-primary);
@@ -117,7 +120,6 @@
 /* ---------- 舞台 ---------- */
 .constellation-stage {
   position: relative;
-  container-type: size;
   width: 100%;
   height: 72vh;
   height: 72dvh; /* 移动端地址栏伸缩时按动态视口高度，避免画布反复跳动 */
@@ -840,9 +842,8 @@
   }
 }
 
-/* 触屏：分类在滚动区内直接增大按钮，避免透明热区相互覆盖、撑出横向滚动条。 */
+/* 触屏扩大详情面板关闭按钮的点击范围。 */
 @media (pointer: coarse) {
-  .constellation-legend-item, .constellation-legend-reset { min-height: 32px; }
   .constellation-panel-close { position: relative; }
   .constellation-panel-close::after {
     content: '';
@@ -873,7 +874,7 @@
 }
 
 /* ===================================
-   新增组件：搜索框 / 上升榜 / 分类图例 / 主题按钮
+   搜索框 / 上升榜 / 分类筛选
    =================================== */
 
 /* 舞台键盘聚焦轮廓 */
@@ -978,12 +979,12 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .constellation-search-results {
+  .constellation-search-results, .trend-filter-panel {
     transition: opacity 150ms ease, transform 180ms ease, display 180ms allow-discrete;
   }
-  .constellation-search-results[hidden] { opacity: 0; transform: translateY(-5px); }
+  .constellation-search-results[hidden], .trend-filter-panel[hidden] { opacity: 0; transform: translateY(-5px); }
   @starting-style {
-    .constellation-search-results { opacity: 0; transform: translateY(-5px); }
+    .constellation-search-results, .trend-filter-panel { opacity: 0; transform: translateY(-5px); }
   }
 }
 
@@ -1184,166 +1185,111 @@
   color: var(--color-flame, #e0653a);
 }
 
-/* ---------- 分类图例 ---------- */
-.constellation-legend {
-  --legend-height: calc(100cqh - 2 * var(--space-2));
-  --legend-header: max(18px, 1.2rem);
-  position: absolute;
-  bottom: var(--space-2);
-  left: var(--space-2);
-  z-index: 7;
-  /* 两个视图共用栏宽，折叠后隐藏的分类数量不再影响标题和箭头的位置。 */
-  width: 260px;
-  max-width: calc(100% - 2 * var(--space-2));
-  padding: var(--space-1);
-  background: var(--bg-primary);
-  border: 1px solid var(--bg-tertiary);
-  border-radius: var(--radius-sm);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);
-}
-
-/* 工具栏换行会影响画布高度。并排时只在半幅画布放不下分类栏时收窄。 */
-@container (height < 320px) {
-  .constellation-legend {
-    max-width: calc(50% - var(--space-2) - 6px);
-  }
-}
-
-.constellation-legend-header {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+/* 技术趋势的筛选框相对整个工具栏定位，窄屏也不会越出画布。 */
+.constellation-toolbar-actions:has(.trend-filter) {
+  max-width: 100%;
+  margin-left: auto;
+  justify-content: flex-end;
+  flex-wrap: wrap;
   gap: var(--space-1);
-  min-height: var(--legend-header);
 }
-
-/* 可折叠主体：grid 1fr↔0fr 实现自适应高度的平滑过渡（内容常驻挂载） */
-.constellation-legend-body {
-  display: grid;
-  grid-template-rows: 1fr;
+@media (min-width: 769px) {
+  .constellation-toolbar:has(.trend-filter) .constellation-search { flex-basis: 160px; }
 }
-
-.constellation-legend.is-collapsed .constellation-legend-body {
-  grid-template-rows: 0fr;
+.trend-filter { display: inline-flex; }
+.trend-filter-toggle {
+  position: relative;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
 }
-
-.constellation-legend-body-inner {
-  overflow: clip;
-  min-height: 0;
-  min-width: 0;
+.trend-filter-toggle[aria-expanded='true'], .trend-filter-toggle:has(.trend-filter-count) {
+  background: var(--bg-secondary);
+  border-color: var(--color-accent);
+  color: var(--text-primary);
 }
-
-/* 外层只负责开合。列表始终按展开时的可用高度滚动，标题和箭头不占滚动区。 */
-.constellation-legend-scroll {
-  margin-top: 0.4rem;
-  max-height: calc(var(--legend-height) - var(--legend-header) - 2 * var(--space-1) - 2px - 0.4rem);
+.trend-filter-count {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  padding-inline: 4px;
+  min-width: 16px;
+  border-radius: 10px;
+  line-height: 16px;
+  font-size: .68rem;
+  background: var(--color-accent);
+  color: #19121f;
+}
+.trend-filter-panel {
+  position: absolute;
+  top: 100%;
+  right: var(--space-1);
+  z-index: 13;
+  width: min(328px, calc(100% - 2 * var(--space-1)));
+  max-height: min(360px, calc(var(--filter-space, 100dvh) - var(--space-2)));
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-}
-
-.constellation-legend-title {
-  font-size: 0.68rem;
-  letter-spacing: 0.04em;
-  color: var(--text-tertiary);
-}
-
-.constellation-legend-toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  color: var(--text-tertiary);
-  background: transparent;
-  border: none;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition: var(--transition-base);
-}
-
-.constellation-legend-toggle:hover {
+  padding: 0 var(--space-1) var(--space-1);
+  border: 1px solid var(--bg-tertiary);
+  border-radius: 9px;
+  background: var(--bg-primary);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 9%);
   color: var(--text-primary);
-  background: var(--bg-secondary);
+  font-size: .8125rem;
 }
-
-.constellation-legend-toggle::after {
-  content: '';
-  position: absolute;
-  inset: calc(-1 * var(--space-1)) calc(-1 * var(--space-1)) -0.4rem;
-}
-
-@media (pointer: coarse) {
-  .constellation-legend { --legend-header: 28px; }
-}
-
-/* ChevronRight：展开时旋 90° 向下，收起时朝右 */
-@media (prefers-reduced-motion: no-preference) {
-  .constellation-legend-body { transition: grid-template-rows 240ms ease; }
-  .constellation-legend-toggle svg { transition: transform 200ms ease; }
-}
-
-.constellation-legend:not(.is-collapsed) .constellation-legend-toggle svg {
-  transform: rotate(90deg);
-}
-
-.constellation-legend-items {
+.trend-filter-heading {
+  position: sticky;
+  top: 0;
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.3rem;
-}
-
-.constellation-legend-item {
-  display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
-  padding: 0.2rem 0.45rem;
-  font-size: 0.72rem;
-  color: var(--text-secondary);
-  background: var(--bg-secondary);
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition: var(--transition-base);
-  max-width: 100%;
+  justify-content: space-between;
+  background: var(--bg-primary);
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--bg-tertiary);
+  margin-bottom: 6px;
 }
-
-.constellation-legend-name { overflow-wrap: anywhere; }
-
-.constellation-legend-item:hover {
-  color: var(--text-primary);
-}
-
-.constellation-legend-item.is-hidden {
-  opacity: 0.4;
-  text-decoration: line-through;
-}
-
-.constellation-legend-swatch {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-.constellation-legend-count {
-  font-size: 0.66rem;
-  color: var(--text-tertiary);
-}
-
-.constellation-legend-reset {
-  display: block;
-  margin-top: 0.4rem;
-  padding: 0;
-  font-size: 0.7rem;
-  color: var(--color-accent);
-  background: transparent;
+.trend-filter-panel button {
   border: none;
+  background: transparent;
+  font: inherit;
+  color: inherit;
   cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  min-height: 34px;
+  border-radius: 5px;
+}
+.trend-filter-heading button { color: var(--focus-ring); }
+.trend-filter-heading button:disabled { color: var(--text-tertiary); cursor: default; }
+.trend-filter-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 4px;
+}
+.trend-filter-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+  padding: 5px 6px;
+  scroll-margin-top: 52px;
+}
+.trend-filter-item:hover { background: var(--bg-secondary); }
+.trend-filter-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.trend-filter-name { overflow-wrap: anywhere; }
+.trend-filter-total { color: var(--text-tertiary); font-size: .75rem; }
+.trend-filter-item svg { margin-left: auto; color: var(--focus-ring); flex: none; }
+.trend-filter-item[aria-pressed='false'] { color: var(--text-tertiary); }
+.trend-filter-item[aria-pressed='false'] svg { visibility: hidden; }
+.trend-filter-panel :focus-visible { outline-offset: -2px; }
+@media (pointer: coarse), (max-width: 640px) {
+  .trend-filter-panel button, .constellation-toolbar .constellation-refresh { min-height: 40px; }
+  .constellation-toolbar .constellation-refresh { min-width: 40px; justify-content: center; }
+}
+@media (max-width: 360px) {
+  .constellation-toolbar-actions:has(.trend-filter) { gap: .25rem; }
+  .constellation-toolbar .constellation-refresh { min-width: 36px; min-height: 36px; }
+  .trend-filter-list { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* ---------- 新组件响应式 ---------- */
@@ -1357,10 +1303,6 @@
     /* 条目多时不超出 stage，内部可滚动 */
     max-height: calc(100% - var(--space-2) * 2);
     overflow-y: auto;
-  }
-  /* NodePanel 变底部 sheet 时完全覆盖左下区域，图例让位；关闭后自动回归 */
-  .constellation-stage:has(.constellation-panel) .constellation-legend {
-    display: none;
   }
 }
 
@@ -1380,8 +1322,5 @@
   .constellation-trending {
     width: 130px;
     font-size: 0.7rem;
-  }
-  .constellation-legend {
-    width: 200px;
   }
 }

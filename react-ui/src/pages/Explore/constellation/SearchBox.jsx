@@ -35,13 +35,17 @@ export default function SearchBox({ nodes, flyToNode }) {
 
   // 结果变化时重置高亮（在输入变更时同步重置，避免 effect 内 setState）
 
-  // 点击外部关闭
+  // 焦点移到筛选等其他工具时也收起搜索结果。
   useEffect(() => {
-    const onDocClick = (e) => {
+    const closeOutside = (e) => {
       if (boxRef.current && !boxRef.current.contains(e.target)) setOpen(false);
     };
-    document.addEventListener('mousedown', onDocClick);
-    return () => document.removeEventListener('mousedown', onDocClick);
+    document.addEventListener('pointerdown', closeOutside);
+    document.addEventListener('focusin', closeOutside);
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside);
+      document.removeEventListener('focusin', closeOutside);
+    };
   }, []);
 
   const pick = (id) => {

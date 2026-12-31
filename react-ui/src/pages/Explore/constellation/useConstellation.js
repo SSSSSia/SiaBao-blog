@@ -96,7 +96,7 @@ export function useConstellation(canvasRef, containerRef, isFullscreen = false, 
   const [scale, setScale] = useState(1);
   const [allNodes, setAllNodes] = useState([]); // 无障碍节点列表快照
   const [focusId, setFocusId] = useState(null); // 语义钻取的聚焦节点（驱动面包屑 UI）
-  const [hiddenCategories, setHiddenCategories] = useState(() => new Set()); // 图例隐藏的分类
+  const [hiddenCategories, setHiddenCategories] = useState(() => new Set());
 
   // refs（仿真热数据，不入 React state）
   const nodesRef = useRef([]);
@@ -251,8 +251,8 @@ export function useConstellation(canvasRef, containerRef, isFullscreen = false, 
     const all = nodesRef.current;
     const { w } = dimsRef.current;
     const hidden = hiddenCatsRef.current;
-    // 先按隐藏分类过滤（图例切换），再按窄屏数量裁剪
-    let visible = hidden && hidden.size > 0 ? all.filter((n) => !hidden.has(n.category)) : all;
+    // 先筛选分类，再按窄屏数量裁剪。
+    let visible = hidden.size ? all.filter((n) => !hidden.has(n.category)) : all;
     if (w && w <= NARROW_WIDTH && visible.length > NARROW_NODE_CAP) {
       // 小屏优先保留深链、搜索定位的节点及聚焦范围内的邻居。
       const priority = (node) => {
@@ -281,9 +281,10 @@ export function useConstellation(canvasRef, containerRef, isFullscreen = false, 
   }, []);
 
   useLayoutEffect(() => {
+    hiddenCatsRef.current = hiddenCategories;
     recomputeRenderSubset();
     kickLoop();
-  }, [selectedId, focusId, recomputeRenderSubset, kickLoop]);
+  }, [selectedId, focusId, hiddenCategories, recomputeRenderSubset, kickLoop]);
 
   // ---- 节点拖动（桌面即时 / 触屏长按后启动）----
   const beginNodeDrag = useCallback(
@@ -398,7 +399,11 @@ export function useConstellation(canvasRef, containerRef, isFullscreen = false, 
         simRef.current?.stop();
         simRef.current = null;
         // clone nodes so we can attach x/y without mutating cached data
-        nodesRef.current = (graph.nodes || []).map((n) => ({ ...n }));
+        nodesRef.current = (graph.nodes || []).map(n => ({ ...n, category: n.category || '未分类' }));
+        if (hiddenCatsRef.current.size) {
+          const categories = new Set(nodesRef.current.map(n => n.category));
+          setHiddenCategories(prev => new Set([...prev].filter(cat => categories.has(cat))));
+        }
         edgesRef.current = graph.edges || [];
         setMeta(graph.meta || null);
 
@@ -594,11 +599,22 @@ export function useConstellation(canvasRef, containerRef, isFullscreen = false, 
     kickLoop();
   }, [kickLoop]);
 
+  // 通过榜单或分享链接明确定位时，只恢复目标所在的分类。
+  const revealCategory = useCallback((category) => {
+    if (!hiddenCatsRef.current.has(category)) return;
+    setHiddenCategories(prev => {
+      const next = new Set(prev);
+      next.delete(category);
+      return next;
+    });
+  }, []);
+
   // ---- 语义钻取：聚焦到某节点的子星座 ----
   const enterFocus = useCallback(
     (id) => {
       const node = nodeById.current.get(id);
       if (!node || node.x == null) return;
+      revealCategory(node.category);
       const { w, h } = dimsRef.current;
       // 已在聚焦 → 切换目标，无需再保存
       if (!focusIdRef.current) {
@@ -619,7 +635,7 @@ export function useConstellation(canvasRef, containerRef, isFullscreen = false, 
         scale: targetScale,
       });
     },
-    [animateTransform, neighborsOf],
+    [animateTransform, neighborsOf, revealCategory],
   );
 
   const exitFocus = useCallback(() => {
@@ -659,6 +675,7 @@ export function useConstellation(canvasRef, containerRef, isFullscreen = false, 
     (id) => {
       const node = nodeById.current.get(id);
       if (!node || node.x == null) return;
+      revealCategory(node.category);
       const { w, h } = dimsRef.current;
       const targetScale = Math.min(Math.max(transformRef.current.scale, 1) * 1.4, MAX_SCALE);
       animateTransform({
@@ -669,31 +686,28 @@ export function useConstellation(canvasRef, containerRef, isFullscreen = false, 
       selectedIdRef.current = id;
       setSelectedId(id);
     },
-    [animateTransform],
+    [animateTransform, revealCategory],
   );
 
-  // ---- 分类图例：显隐切换 ----
-  const toggleCategory = useCallback(
-    (cat) => {
-      setHiddenCategories((prev) => {
-        const next = new Set(prev);
-        if (next.has(cat)) next.delete(cat);
-        else next.add(cat);
-        hiddenCatsRef.current = next;
-        return next;
-      });
-      recomputeRenderSubset();
-      kickLoop();
-    },
-    [recomputeRenderSubset, kickLoop],
-  );
+  const toggleCategory = useCallback((category) => {
+    const next = new Set(hiddenCatsRef.current);
+    if (next.has(category)) {
+      next.delete(category);
+    } else {
+      next.add(category);
+      if (nodeById.current.get(selectedIdRef.current)?.category === category) clearSelection();
+      if (nodeById.current.get(focusIdRef.current)?.category === category) exitFocus();
+    }
+    setHiddenCategories(next);
+  }, [clearSelection, exitFocus]);
 
-  const showAllCategories = useCallback(() => {
-    hiddenCatsRef.current = new Set();
-    setHiddenCategories(new Set());
-    recomputeRenderSubset();
-    kickLoop();
-  }, [recomputeRenderSubset, kickLoop]);
+  const showAllCategories = useCallback(() => setHiddenCategories(new Set()), []);
+
+  const getVisibleNeighbors = useCallback((id) => {
+    const neighbors = neighborsOf(id);
+    if (!neighbors || !hiddenCategories.size) return neighbors;
+    return new Set([...neighbors].filter(key => !hiddenCategories.has(nodeById.current.get(key)?.category)));
+  }, [neighborsOf, hiddenCategories]);
 
   // 取某分类的画布颜色（图例色块用），读当前 palette
   const getCategoryColor = useCallback(
@@ -915,7 +929,7 @@ export function useConstellation(canvasRef, containerRef, isFullscreen = false, 
     showAllCategories,
     getCategoryColor,
     getNode: (id) => (id ? nodeById.current.get(id) : null),
-    getNeighbors: neighborsOf,
+    getNeighbors: getVisibleNeighbors,
     // canvas 事件绑定（wheel 通过 useEffect 以 non-passive 原生监听）
     handlers: {
       onPointerDown,
