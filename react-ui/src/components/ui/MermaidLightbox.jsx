@@ -3,7 +3,8 @@
  * 点击 mermaid 图表的放大按钮后，以 lightbox 覆盖层展示完整图表
  */
 
-import { useEffect, useState, useCallback } from 'react'
+import { useState, useCallback } from 'react'
+import { useModalDialog } from '../../hooks/useModalDialog'
 import { X, ZoomIn, ZoomOut, Maximize2 } from 'lucide-react'
 import './MermaidLightbox.css'
 
@@ -17,28 +18,7 @@ export default function MermaidLightbox({ isOpen, onClose, svgHtml }) {
 
 function OpenDiagram({ onClose, svgHtml }) {
   const [zoomLevel, setZoomLevel] = useState(1)
-
-  // ESC 关闭
-  useEffect(() => {
-    const handleEsc = (e) => {
-      if (e.key === 'Escape' && onClose) {
-        onClose()
-      }
-    }
-
-    window.addEventListener('keydown', handleEsc)
-    return () => window.removeEventListener('keydown', handleEsc)
-  }, [onClose])
-
-  // 禁止背景滚动
-  useEffect(() => {
-    const previous = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-
-    return () => {
-      document.body.style.overflow = previous
-    }
-  }, [])
+  const { dialogProps, dismiss } = useModalDialog(onClose)
 
   // 缩放操作
   const zoomIn = useCallback(() => {
@@ -68,21 +48,12 @@ function OpenDiagram({ onClose, svgHtml }) {
     [zoomIn, zoomOut]
   )
 
-  // 背景点击关闭
-  const handleBackdropClick = useCallback(
-    (e) => {
-      if (e.target === e.currentTarget && onClose) {
-        onClose()
-      }
-    },
-    [onClose]
-  )
-
   return (
-    <div className="mermaid-lightbox-overlay" onClick={handleBackdropClick}>
+    <dialog {...dialogProps} className="preview-dialog mermaid-lightbox-overlay" aria-label="图表预览"
+      onClick={event => { if (event.target === event.currentTarget) dismiss() }}>
       <button
         className="mermaid-lightbox-close"
-        onClick={onClose}
+        onClick={dismiss}
         aria-label="关闭"
       >
         <X size={24} />
@@ -129,6 +100,6 @@ function OpenDiagram({ onClose, svgHtml }) {
           <Maximize2 size={18} />
         </button>
       </div>
-    </div>
+    </dialog>
   )
 }

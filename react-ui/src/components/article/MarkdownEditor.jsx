@@ -8,18 +8,18 @@ import { uploadImage } from '../../api/upload'
 import { usePublicCatalog } from '../../queries/publicArticles'
 import { estimateReadingTime, renderMarkdown } from '../../utils/markdown'
 import { useDebounce } from '../../hooks/useDebounce'
+import { useModalDialog } from '../../hooks/useModalDialog'
 import { goToOffset, linkQuery, outlineOf, syncPosition } from './editorTools'
 import './MarkdownEditor.css'
 
 const MediaManage = lazy(() => import('../../pages/Admin/MediaManage'))
 
 function MediaPicker({ pick, close }) {
-  const dialog = useRef(null)
-  useEffect(() => { dialog.current.showModal() }, [])
+  const { dialogProps, dismiss } = useModalDialog(close)
   return (
-    <dialog className="media-picker" ref={dialog} onClose={close} aria-label="选择已有图片">
+    <dialog {...dialogProps} className="preview-dialog media-picker" aria-label="选择已有图片">
       <Suspense fallback={<p>加载图片库…</p>}>
-        <MediaManage onPick={row => { pick(row.url, '图片'); close() }} onClose={close} />
+        <MediaManage onPick={row => { pick(row.url, '图片'); close() }} onClose={dismiss} />
       </Suspense>
     </dialog>
   )

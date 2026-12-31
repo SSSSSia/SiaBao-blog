@@ -2,35 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Minus, Plus, X } from 'lucide-react'
 import { copyText } from './articleContent'
+import { useModalDialog } from '../../hooks/useModalDialog'
 
 function ImagePreview({ image, onClose }) {
-  const dialog = useRef(null)
+  const { dialogProps, dismiss } = useModalDialog(() => onClose(null))
   const [zoom, setZoom] = useState(100)
 
-  useEffect(() => {
-    const node = dialog.current
-    const previous = document.activeElement
-    const overflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    if (node.showModal) node.showModal()
-    else node.setAttribute('open', '')
-    const onEscape = (event) => {
-      if (event.key === 'Escape') onClose(null)
-    }
-    document.addEventListener('keydown', onEscape)
-    return () => {
-      document.removeEventListener('keydown', onEscape)
-      document.body.style.overflow = overflow
-      node.close?.()
-      previous?.focus({ preventScroll: true })
-    }
-  }, [onClose])
-
   return createPortal(
-    <dialog
-      ref={dialog} className='reading-image-dialog' aria-label='图片预览'
-      onCancel={() => onClose(null)}
-    >
+    <dialog {...dialogProps} className='preview-dialog reading-image-dialog' aria-label='图片预览'>
       <div className='reading-image-toolbar'>
         <button aria-label='缩小' disabled={zoom <= 50} onClick={() => setZoom(zoom - 25)}>
           <Minus size={18} />
@@ -39,10 +18,10 @@ function ImagePreview({ image, onClose }) {
         <button aria-label='放大' disabled={zoom >= 300} onClick={() => setZoom(zoom + 25)}>
           <Plus size={18} />
         </button>
-        <button aria-label='关闭预览' onClick={() => onClose(null)}><X size={19} /></button>
+        <button aria-label='关闭预览' onClick={dismiss}><X size={19} /></button>
       </div>
       <div className='reading-image-canvas' onClick={(e) => {
-        if (e.target === e.currentTarget) onClose(null)
+        if (e.target === e.currentTarget) dismiss()
       }}>
         <img
           src={image.src} alt={image.alt}

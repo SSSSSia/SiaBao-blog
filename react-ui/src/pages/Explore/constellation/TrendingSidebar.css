@@ -18,7 +18,13 @@
 }
 .github-trends .constellation-trending-header { flex: none; min-height: 32px; padding: 4px; }
 .github-trends .constellation-trending-header[aria-expanded=false] svg:last-child { transform: rotate(-90deg); }
-.github-trends .trend-scroll { overflow-y: auto; min-height: 0; overscroll-behavior: contain; scrollbar-width: thin; }
+.github-trends .trend-scroll {
+  overflow-y: auto;
+  min-height: 0;
+  contain: inline-size;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
 .github-trends .constellation-trending-tabs { margin: 3px 0 6px; }
 .github-trends .constellation-trending-tab { min-height: 30px; }
 @media (prefers-reduced-motion: no-preference) {
@@ -41,11 +47,34 @@
   .github-trends .trend-history-toggle svg, .github-trends .constellation-trending-header svg:last-child {
     transition: transform 180ms ease;
   }
-  .github-trends .trend-history, .github-trends .trend-scroll { animation: trend-reveal 180ms ease-out; }
+  .github-trends [role="tabpanel"]:not([hidden]) { animation: trend-reveal 170ms ease-out; }
+  /* 根据榜单和曲线的实际高度开合，旧浏览器仍使用 hidden 原生行为。 */
+  @supports (interpolate-size: allow-keywords) and (transition-behavior: allow-discrete) {
+    .constellation-trending.github-trends {
+      interpolate-size: allow-keywords;
+      transition: width 230ms cubic-bezier(.22, .61, .36, 1);
+    }
+    .github-trends :is(.trend-history-fold, .constellation-trending-list > li:nth-child(n+11)) {
+      min-height: 0;
+      overflow: clip;
+    }
+    .github-trends :is(.trend-scroll, .trend-history-fold, .constellation-trending-list > li:nth-child(n+11)) {
+      height: auto;
+      transition: height 230ms cubic-bezier(.22, .61, .36, 1), opacity 170ms ease, display 230ms allow-discrete;
+    }
+    .github-trends :is(.trend-scroll, .trend-history-fold, .constellation-trending-list > li)[hidden] {
+      height: 0;
+      opacity: 0;
+    }
+    @starting-style {
+      .github-trends :is(.trend-scroll, .trend-history-fold, .constellation-trending-list > li:nth-child(n+11)) {
+        height: 0;
+        opacity: 0;
+      }
+    }
+  }
 }
-@keyframes trend-reveal {
-  from { transform: translateY(-4px); opacity: 0; }
-}
+@keyframes trend-reveal { from { transform: translateY(-4px); opacity: 0; } }
 .github-trends .constellation-trending-tab-count,
 .github-trends .constellation-trending-rank,
 .github-trends .constellation-trending-empty { color: var(--text-secondary); }

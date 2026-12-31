@@ -4,27 +4,23 @@
 
 /* 覆盖层 */
 .mermaid-lightbox-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.85);
-  z-index: 2000;
+  --preview-offset: none;
+  margin: auto;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: none;
+  background: transparent;
+  overflow: hidden;
+}
+.mermaid-lightbox-overlay[open] {
   display: flex;
   align-items: center;
   justify-content: center;
-  animation: mermaidLightboxFadeIn 0.2s ease-out;
 }
-
-@keyframes mermaidLightboxFadeIn {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
+.mermaid-lightbox-overlay::backdrop { background: rgba(0, 0, 0, 0.85); }
 
 /* 关闭按钮 */
 .mermaid-lightbox-close {

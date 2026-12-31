@@ -70,6 +70,7 @@ export default function SearchBox({ nodes, flyToNode }) {
       e.preventDefault();
       pick(results[activeIdx]?.id);
     } else if (e.key === 'Escape') {
+      e.stopPropagation();
       setOpen(false);
     }
   };
@@ -104,8 +105,8 @@ export default function SearchBox({ nodes, flyToNode }) {
           <X size={13} strokeWidth={2} />
         </button>
       )}
-      {open && results.length > 0 && (
-        <ul className='constellation-search-results' role='listbox'>
+      {results.length > 0 && (
+        <ul className='constellation-search-results' role='listbox' hidden={!open} inert={!open} aria-hidden={!open}>
           {results.map((n, i) => (
             <li key={n.id} role='option' aria-selected={i === activeIdx}>
               <button

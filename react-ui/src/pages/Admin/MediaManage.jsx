@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Copy, ImagePlus, RefreshCw, Search, Trash2, X } from 'lucide-react'
 import { mediaApi, uploadImage } from '../../api/upload'
 import SelectionIndicator from '../../components/ui/SelectionIndicator'
+import { useModalDialog } from '../../hooks/useModalDialog'
 import { confirm } from '../../utils/confirmDialog'
 import { adminToast } from '../../utils/adminToast'
 import './MediaManage.css'
@@ -12,11 +13,10 @@ const empty = { items: [], trash: [], grace_days: 30 }
 const date = value => new Date(value).toLocaleDateString('zh-CN')
 
 function ImagePreview({ item, onClose }) {
-  const dialog = useRef(null)
-  useEffect(() => { dialog.current.showModal() }, [])
+  const { dialogProps, dismiss } = useModalDialog(onClose)
   return (
-    <dialog ref={dialog} className="media-preview" onClose={onClose} aria-label="图片预览">
-      <button className="media-icon" type="button" aria-label="关闭预览" onClick={() => dialog.current.close()}><X size={20} /></button>
+    <dialog {...dialogProps} className="preview-dialog media-preview" aria-label="图片预览">
+      <button className="media-icon" type="button" aria-label="关闭预览" onClick={dismiss}><X size={20} /></button>
       <img src={item.url} alt={item.filename} />
       <p>{item.filename} · {formatSize(item.size)}</p>
     </dialog>

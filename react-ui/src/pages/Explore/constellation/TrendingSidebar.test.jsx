@@ -101,6 +101,23 @@ it('跳过无效样本，保留排名和 Star 回落的真实数值', () => {
   expect(screen.getByRole('img')).toHaveAccessibleName(/2 次上榜采样/)
 })
 
+it('历史和榜单收起时立即停用内部链接，快速重开不丢失当前周期', () => {
+  render(<TrendingSidebar nodes={nodes} trends={{ daily, weekly }} />)
+  fireEvent.click(tab(/本周/))
+  const history = button(/历史/)
+  fireEvent.click(history)
+  const panel = document.getElementById(history.getAttribute('aria-controls'))
+  expect(panel).not.toHaveAttribute('inert')
+  fireEvent.click(history)
+  expect(panel).toHaveAttribute('inert')
+  expect(screen.queryByRole('link', { name: 'org/project' })).toBeNull()
+  const toggle = button(/飙升榜/)
+  fireEvent.click(toggle)
+  expect(screen.queryByRole('tab')).toBeNull()
+  fireEvent.click(toggle)
+  expect(tab(/本周/)).toHaveAttribute('aria-selected', 'true')
+})
+
 it('手机默认折叠，按 Escape 收起并恢复焦点，定位节点后归还画布空间', () => {
   vi.stubGlobal('matchMedia', () => ({ matches: true }))
   const fly = vi.fn()

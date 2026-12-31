@@ -76,8 +76,9 @@ function History({ item }) {
   </>
 }
 
-function Entry({ item, locate }) {
-  const [opened, setOpened] = useState(false)
+function Entry({ item, locate, hidden }) {
+  // 历史曲线首次展开后才绘制，随后保留节点以支持中途反向收起。
+  const [opened, setOpened] = useState(null)
   const id = useId()
   const growth = Number.isFinite(item.periodStars) ? '+' + number(item.periodStars) + ' Star' : '增量未知'
   const summary = item.repo + '，第 ' + item.rank + ' 名，' + growth
@@ -91,23 +92,25 @@ function Entry({ item, locate }) {
       </span>
     </span>
   </>
-  return <li>
+  return <li hidden={hidden} inert={hidden} aria-hidden={hidden}>
     <div className="trend-row">
       {item.id
         ? <button type="button" className="constellation-trending-item" aria-label={'在图中定位 ' + summary} title={'在图中定位 ' + item.repo}
             onClick={() => locate(item.id)}>{info}</button>
         : <a className="constellation-trending-item" href={repoUrl(item.repo)} target="_blank"
             rel="noopener noreferrer" aria-label={'在 GitHub 打开 ' + summary + '，未入图'} title={'在 GitHub 打开 ' + item.repo}>{info}</a>}
-      <button type="button" className="trend-history-toggle" aria-expanded={opened} aria-controls={opened ? id : undefined}
+      <button type="button" className="trend-history-toggle" aria-expanded={!!opened} aria-controls={opened !== null ? id : undefined}
         aria-label={item.repo + ' 的历史'} title="名次与 Star 历史" onClick={() => setOpened(!opened)}>
         <ChevronDown size={14} aria-hidden="true" />
       </button>
     </div>
-    {opened && <div className="trend-history" id={id}>
-      <a href={repoUrl(item.repo)} target="_blank" rel="noopener noreferrer">
-        {item.repo} <ExternalLink size={11} aria-hidden="true" />
-      </a>
-      <History item={item} />
+    {opened !== null && <div className="trend-history-fold" id={id} hidden={!opened} inert={!opened} aria-hidden={!opened}>
+      <div className="trend-history">
+        <a href={repoUrl(item.repo)} target="_blank" rel="noopener noreferrer">
+          {item.repo} <ExternalLink size={11} aria-hidden="true" />
+        </a>
+        <History item={item} />
+      </div>
     </div>}
   </li>
 }
@@ -126,7 +129,9 @@ function Board({ board, period, locate }) {
     {!items.length ? <p className="constellation-trending-empty">
       {periods[period]}榜{failed ? '暂时无法获取' : '暂无上榜项目'}
     </p> : <ol className="constellation-trending-list">
-      {items.slice(0, more ? 15 : 10).map(item => <Entry key={item.repo} item={item} locate={locate} />)}
+      {items.map((item, index) => (
+        <Entry key={item.repo} item={item} locate={locate} hidden={index >= 10 && !more} />
+      ))}
     </ol>}
     {items.length > 10 && <button className="trend-more" type="button" aria-expanded={more} onClick={() => setMore(!more)}>
       {more ? '收起至前 10 项' : '展开其余 ' + (items.length - 10) + ' 项'}
@@ -170,12 +175,12 @@ export default function TrendingSidebar({ nodes = [], flyToNode, trends }) {
 
   return <aside className="constellation-trending github-trends" aria-label="GitHub 飙升榜" onKeyDown={escape}>
     <button type="button" className="constellation-trending-header" ref={toggle}
-      onClick={() => setCollapsed(!collapsed)} aria-expanded={!collapsed}>
+      onClick={() => setCollapsed(!collapsed)} aria-expanded={!collapsed} aria-controls={id}>
       <TrendingUp size={15} aria-hidden="true" />
       <span>GitHub 飙升榜</span>
       <ChevronDown size={14} aria-hidden="true" />
     </button>
-    {!collapsed && <div className="trend-scroll">
+    <div id={id} className="trend-scroll" hidden={collapsed} inert={collapsed} aria-hidden={collapsed}>
       <div className="constellation-trending-tabs" role="tablist" aria-label="榜单周期" onKeyDown={selectTab}>
         {Object.entries(periods).map(([key, label]) => (
           <button key={key} id={id + key} type="button" role="tab" tabIndex={period === key ? 0 : -1}
@@ -191,6 +196,6 @@ export default function TrendingSidebar({ nodes = [], flyToNode, trends }) {
           {key === period && <Board board={boards[key]} period={key} locate={locate} />}
         </div>
       ))}
-    </div>}
+    </div>
   </aside>
 }

@@ -37,7 +37,7 @@ export function useModalDialog(onClose, initialFocus) {
     const finish = () => {
       if (dialog.current !== node) return
       node.close?.()
-      onClose()
+      onClose?.()
     }
     // 键盘、点击遮罩与关闭按钮共用同一次退出。无过渡时同步结束。
     const exit = node.getAnimations?.().find(animation =>
@@ -48,5 +48,17 @@ export function useModalDialog(onClose, initialFocus) {
     return true
   }
 
-  return { dialog, dismiss }
+  function cancel(event) {
+    event.preventDefault()
+    dismiss()
+  }
+
+  function handleKey(event) {
+    if (event.key !== 'Escape') return
+    // 只关闭顶层弹窗，不让同一次 Esc 同时退出专注阅读或编辑器全屏。
+    event.stopPropagation()
+    if (!event.defaultPrevented && !event.nativeEvent.isComposing) cancel(event)
+  }
+
+  return { dialog, dismiss, dialogProps: { ref: dialog, onCancel: cancel, onKeyDown: handleKey } }
 }

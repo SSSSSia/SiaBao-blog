@@ -30,7 +30,7 @@ const LIBRARIES = [
 ]
 
 function FilterDrawer({ source, selection, onApply, onClose }) {
-  const { dialog, dismiss } = useModalDialog(onClose)
+  const { dialog, dismiss, dialogProps } = useModalDialog(onClose)
   const [draft, setDraft] = useState(selection)
   const { categories, tags, articles } = useMemo(() => filterArticles(source, draft), [source, draft])
   const changed = draft.category !== selection.category || draft.tag !== selection.tag
@@ -44,8 +44,7 @@ function FilterDrawer({ source, selection, onApply, onClose }) {
   }, [onClose])
 
   return (
-    <dialog className="archive-drawer" ref={dialog} aria-label="筛选面板"
-      onCancel={event => { event.preventDefault(); dismiss() }}
+    <dialog {...dialogProps} className="archive-drawer" aria-label="筛选面板"
       onClick={event => { if (event.target === dialog.current) dismiss() }}>
       <div className="archive-drawer-body">
         <div className="archive-drawer-head">

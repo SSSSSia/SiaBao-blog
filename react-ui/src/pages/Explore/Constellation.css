@@ -986,6 +986,16 @@
   overflow-y: auto;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .constellation-search-results {
+    transition: opacity 150ms ease, transform 180ms ease, display 180ms allow-discrete;
+  }
+  .constellation-search-results[hidden] { opacity: 0; transform: translateY(-5px); }
+  @starting-style {
+    .constellation-search-results { opacity: 0; transform: translateY(-5px); }
+  }
+}
+
 .constellation-search-result {
   display: flex;
   align-items: center;

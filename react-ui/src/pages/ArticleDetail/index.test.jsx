@@ -283,6 +283,26 @@ describe('文章详情', () => {
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(2)
   })
 
+  it('分享弹窗复制当前链接，关闭时锁定背景，淡出结束才还原焦点和滚动', async () => {
+    const user = userEvent.setup()
+    openArticle(() => success(article))
+    const trigger = await screen.findByTitle('分享文章')
+    await user.click(trigger)
+    const dialog = screen.getByRole('dialog', { name: '分享文章' })
+    await user.click(within(dialog).getByRole('button', { name: '复制' }))
+    expect(await navigator.clipboard.readText()).toBe(location.origin + '/articles/guide')
+    let finish
+    const finished = new Promise(resolve => { finish = resolve })
+    dialog.getAnimations = () => [{ transitionProperty: 'opacity', finished }]
+    await user.keyboard('{Escape}')
+    expect(dialog).toHaveAttribute('inert')
+    expect(document.body.style.overflow).toBe('hidden')
+    await act(async () => finish())
+    expect(dialog).not.toBeInTheDocument()
+    expect(document.body.style.overflow).toBe('')
+    expect(trigger).toHaveFocus()
+  })
+
   it('文章操作保留完整的点赞数、选中状态和分享关闭入口', async () => {
     const user = userEvent.setup()
     openArticle((path) => path.endsWith('/like')
