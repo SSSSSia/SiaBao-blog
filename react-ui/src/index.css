@@ -163,6 +163,20 @@ a:hover::after {
 /* ===================================
    4. 全局过渡
    =================================== */
+/* 原生折叠区根据实际内容高度开合，不支持该特性的浏览器仍沿用原生行为。 */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (interpolate-size: allow-keywords) and selector(details::details-content) {
+    .smooth-details::details-content {
+      interpolate-size: allow-keywords;
+      overflow: hidden;
+      height: 0;
+      opacity: 0;
+      transition: height 220ms ease, opacity 160ms ease, content-visibility 220ms allow-discrete;
+    }
+    .smooth-details[open]::details-content { height: auto; opacity: 1; }
+  }
+}
+
 * {
   transition-property: color, background-color, border-color, transform, opacity;
   transition-duration: 0.2s;

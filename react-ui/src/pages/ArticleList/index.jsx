@@ -8,6 +8,7 @@ import ArticleCard from '../../components/article/ArticleCard'
 import SearchField from '../../components/article/SearchField'
 import Select from '../../components/ui/Select'
 import Pagination from '../../components/ui/Pagination'
+import SelectionIndicator from '../../components/ui/SelectionIndicator'
 import Loading from '../../components/ui/Loading'
 import { articleMatchPath, rememberSearch } from '../../utils/searchHistory'
 import { useReadingLibrary } from '../../utils/readingLibrary'
@@ -208,6 +209,7 @@ export default function ArticleList({ searchPage = false }) {
             </div>
           </div>
           <div className="archive-library" role="group" aria-label="本机阅读记录">
+            <SelectionIndicator active={library?.[0]} />
             {LIBRARIES.map(([key, label, icon]) => (
               <button key={key} type="button" aria-pressed={key === library?.[0]}
                 onClick={() => update({ library: key === library?.[0] ? null : key })}>

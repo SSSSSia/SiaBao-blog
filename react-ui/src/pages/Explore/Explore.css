@@ -16,12 +16,14 @@
 }
 .explore-heading h1 { font-size: clamp(1.75rem, 3vw, 2.25rem); margin: 0; }
 .explore-heading nav {
+  position: relative;
   background: var(--bg-secondary);
   padding: .25rem;
   border-radius: .85rem;
   font-size: .9rem;
 }
 .explore-heading a {
+  position: relative;
   color: var(--text-secondary);
   font-weight: 500;
   padding: .6rem 1.1rem;
@@ -31,12 +33,13 @@
   white-space: nowrap;
 }
 .explore-heading a::after { display: none; }
-.explore-heading a:hover { background: var(--bg-tertiary); }
-.explore-heading [aria-current="page"] {
+.explore-heading a:not([aria-current]):hover { background: var(--bg-tertiary); }
+.explore-heading .selection-indicator {
+  border-radius: .65rem;
   background: var(--bg-primary);
-  color: var(--text-primary);
   box-shadow: 0 1px 4px rgb(0 0 0 / 10%);
 }
+.explore-heading [aria-current="page"] { color: var(--text-primary); }
 .explore-heading [aria-current="page"] svg {
   color: color-mix(in srgb, var(--color-accent) 65%, var(--text-primary));
 }

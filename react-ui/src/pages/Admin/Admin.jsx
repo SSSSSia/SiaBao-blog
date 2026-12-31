@@ -1,7 +1,9 @@
 import { Outlet, Link, useNavigate, useLocation } from 'react-router-dom'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { User, Menu, X } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
+import { useMobilePanel } from '../../hooks/useMobilePanel'
+import SelectionIndicator from '../../components/ui/SelectionIndicator'
 import { useUnsavedChanges } from '../../hooks/useUnsavedChanges'
 import { confirm } from '../../utils/confirmDialog.jsx'
 import './Admin.css'
@@ -12,7 +14,7 @@ function Admin() {
   const navigate = useNavigate()
   const location = useLocation()
   const sidebarNavRef = useRef(null)
-  const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [sidebarOpen, setSidebarOpen, mobile] = useMobilePanel(768)
 
   // 按前缀匹配高亮当前导航项，使 /admin/articles/:id/edit 也高亮「文章管理」
   const adminNavItems = [
@@ -22,8 +24,9 @@ function Admin() {
     { path: '/admin/media', label: '资源管理' },
     { path: '/admin/settings', label: '站点配置' },
   ]
-  const isActive = (path) =>
+  const activePath = adminNavItems.find(({ path }) =>
     location.pathname === path || location.pathname.startsWith(`${path}/`)
+  )?.path
 
   const toggleSidebar = () => {
     setSidebarOpen(prev => !prev)
@@ -52,7 +55,7 @@ function Admin() {
         // 移动端：点击导航链接后关闭侧边栏
         const targetLink = e.target.closest('a')
         if (targetLink && window.innerWidth <= 768) {
-          closeSidebar()
+          setSidebarOpen(false)
         }
       }
     }
@@ -62,7 +65,7 @@ function Admin() {
     return () => {
       navElement.removeEventListener('click', handleNavClick)
     }
-  }, [navigate, isAnyDirty, confirmLeave])
+  }, [navigate, isAnyDirty, confirmLeave, setSidebarOpen])
 
   // 移动端：侧边栏打开时禁止 body 滚动
   useEffect(() => {
@@ -101,6 +104,8 @@ function Admin() {
         className="admin-mobile-toggle"
         onClick={toggleSidebar}
         type="button"
+        aria-expanded={sidebarOpen}
+        aria-controls="admin-sidebar"
         aria-label={sidebarOpen ? '关闭菜单' : '打开菜单'}
       >
         {sidebarOpen ? <X /> : <Menu />}
@@ -113,7 +118,8 @@ function Admin() {
         aria-hidden="true"
       />
 
-      <aside className={`admin-sidebar ${sidebarOpen ? 'admin-sidebar-open' : ''}`}>
+      <aside id="admin-sidebar" className={`admin-sidebar ${sidebarOpen ? 'admin-sidebar-open' : ''}`}
+        inert={mobile && !sidebarOpen}>
         <div className="sidebar-header">
           <h2>管理后台</h2>
         </div>
@@ -125,11 +131,13 @@ function Admin() {
         </div>
 
         <nav className="sidebar-nav" ref={sidebarNavRef}>
+          <SelectionIndicator active={activePath} />
           {adminNavItems.map((item) => (
             <Link
               key={item.path}
               to={item.path}
-              className={`nav-item ${isActive(item.path) ? 'nav-item-active' : ''}`}
+              aria-current={activePath === item.path ? 'page' : undefined}
+              className={`nav-item ${activePath === item.path ? 'nav-item-active' : ''}`}
             >
               {item.label}
             </Link>

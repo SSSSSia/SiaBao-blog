@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import SelectionIndicator from '../../components/ui/SelectionIndicator'
 import {
   Bookmark, BookOpen, Clock3, ClockCheck, Minus, Plus, Scan, SlidersHorizontal, X,
 } from 'lucide-react'
@@ -92,57 +93,57 @@ export function ReadingControls({ settings, setSettings, focused, setFocused, on
           <X size={16} />退出专注
         </button>
       )}
-      {open && (
-        <section id='reading-settings' aria-label='阅读设置' className='reading-popover'>
-          <div className='reading-setting-row'>
-            字号
+      <section id='reading-settings' aria-label='阅读设置' className='reading-popover'
+        aria-hidden={!open} inert={!open}>
+        <div className='reading-setting-row'>
+          字号
+          <button
+            aria-label='减小字号' disabled={settings.fontSize <= 14}
+            onClick={() => change({ fontSize: settings.fontSize - 1 })}
+          >
+            <Minus size={16} />
+          </button>
+          <output>{settings.fontSize} px</output>
+          <button
+            aria-label='增大字号' disabled={settings.fontSize >= 24}
+            onClick={() => change({ fontSize: settings.fontSize + 1 })}
+          >
+            <Plus size={16} />
+          </button>
+        </div>
+        <div className='reading-setting-row reading-widths'>
+          宽度
+          <SelectionIndicator active={settings.width} />
+          {Object.entries(widths).map(([key, label]) => (
             <button
-              aria-label='减小字号' disabled={settings.fontSize <= 14}
-              onClick={() => change({ fontSize: settings.fontSize - 1 })}
+              key={key} aria-pressed={settings.width === key}
+              onClick={() => change({ width: key })}
             >
-              <Minus size={16} />
+              {label}
             </button>
-            <output>{settings.fontSize} px</output>
-            <button
-              aria-label='增大字号' disabled={settings.fontSize >= 24}
-              onClick={() => change({ fontSize: settings.fontSize + 1 })}
-            >
-              <Plus size={16} />
-            </button>
-          </div>
-          <div className='reading-setting-row'>
-            宽度
-            {Object.entries(widths).map(([key, label]) => (
-              <button
-                key={key} aria-pressed={settings.width === key}
-                onClick={() => change({ width: key })}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          {!focused && (
-            <button className='reading-focus' onClick={() => { setFocused(true); setOpen(false) }}>
-              <Scan size={16} />专注阅读
-            </button>
-          )}
-          <div className='reading-setting-links'>
-            <Link to='/articles?library=favorites'>我的收藏</Link>
-            <Link to='/articles?library=later'>稍后读列表</Link>
-          </div>
-          {confirm ? (
-            <>
-              <p>将清除本浏览器全部收藏、稍后读、阅读进度、已读标记与字号宽度设置。</p>
-              <div className='reading-setting-row reading-clear-confirm'>
-                <button onClick={() => setConfirm(false)}>取消</button>
-                <button className='reading-clear' onClick={clear}>确认清除</button>
-              </div>
-            </>
-          ) : (
-            <button className='reading-clear' onClick={() => setConfirm(true)}>清除本机阅读数据</button>
-          )}
-        </section>
-      )}
+          ))}
+        </div>
+        {!focused && (
+          <button className='reading-focus' onClick={() => { setFocused(true); setOpen(false) }}>
+            <Scan size={16} />专注阅读
+          </button>
+        )}
+        <div className='reading-setting-links'>
+          <Link to='/articles?library=favorites'>我的收藏</Link>
+          <Link to='/articles?library=later'>稍后读列表</Link>
+        </div>
+        {confirm ? (
+          <>
+            <p>将清除本浏览器全部收藏、稍后读、阅读进度、已读标记与字号宽度设置。</p>
+            <div className='reading-setting-row reading-clear-confirm'>
+              <button onClick={() => setConfirm(false)}>取消</button>
+              <button className='reading-clear' onClick={clear}>确认清除</button>
+            </div>
+          </>
+        ) : (
+          <button className='reading-clear' onClick={() => setConfirm(true)}>清除本机阅读数据</button>
+        )}
+      </section>
     </div>
   )
 }

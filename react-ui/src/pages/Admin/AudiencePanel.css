@@ -154,18 +154,6 @@
 .audience-info summary:hover span:last-child { color: var(--text-primary); }
 .audience-info[open] svg { transform: rotate(180deg); }
 .audience-info p { margin: 6px 0 0; }
-@media (prefers-reduced-motion: no-preference) {
-  @supports (interpolate-size: allow-keywords) and selector(details::details-content) {
-    .audience-info::details-content {
-      interpolate-size: allow-keywords;
-      overflow: hidden;
-      height: 0;
-      opacity: 0;
-      transition: height 220ms ease, opacity 160ms ease, content-visibility 220ms allow-discrete;
-    }
-    .audience-info[open]::details-content { height: auto; opacity: 1; }
-  }
-}
 
 @container audience (max-width: 700px) {
   .audience-main, .audience-breakdown { grid-template-columns: repeat(2, minmax(0, 1fr)); }

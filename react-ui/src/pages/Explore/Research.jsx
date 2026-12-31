@@ -28,7 +28,7 @@ export function RelatedPapers({ node }) {
       <div className="research-papers">
         {matches.map(paper => <PaperLink key={paper.id} paper={paper} />)}
       </div>
-      <details className="research-comparison" key={node.id}>
+      <details className="research-comparison smooth-details" key={node.id}>
         <summary>技术对照</summary>
         <dl>
           {papers.map(paper => (

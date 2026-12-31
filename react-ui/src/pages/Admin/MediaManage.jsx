@@ -128,7 +128,7 @@ export default function MediaManage({ onPick, onClose }) {
           <div className="media-body">
             <h3 title={row.path}>{row.filename}</h3>
             <small>{formatSize(row.size)} · {trash ? '移入于 ' + date(row.removed_at) : row.temporary ? '临时上传' : row.references.length + ' 处引用'}</small>
-            {!!row.references.length && <details>
+            {!!row.references.length && <details className="smooth-details">
               <summary>查看引用</summary>
               {row.references.map((ref, i) => <p key={i}>{ref.kind === 'site' ? '站点配置' : source[ref.kind] + ' · ' + ref.title}</p>)}
             </details>}

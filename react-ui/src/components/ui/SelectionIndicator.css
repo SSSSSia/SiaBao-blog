@@ -7,6 +7,9 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .selection-indicator {
-    transition: transform 230ms cubic-bezier(.2, .75, .25, 1), width 210ms ease, height 210ms ease;
+    transition: transform 230ms cubic-bezier(.2, .75, .25, 1), width 210ms ease, height 210ms ease,
+      opacity 160ms ease, display 160ms;
+    transition-behavior: allow-discrete;
   }
+  .selection-indicator[hidden] { opacity: 0; }
 }

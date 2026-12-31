@@ -1,13 +1,15 @@
 import { useLayoutEffect, useRef } from 'react'
 import './SelectionIndicator.css'
 
-// 以同一容器内选中按钮的实际尺寸定位，兼容列表换行及横向滚动。
+// 根据当前选中的按钮或链接定位，兼容列表换行及横向滚动。
 export default function SelectionIndicator({ active }) {
   const ref = useRef(null)
   useLayoutEffect(() => {
     const marker = ref.current
     const group = marker.parentElement
-    const target = group.querySelector(':scope > button:is([aria-current="true"], [aria-pressed="true"])')
+    const target = group.querySelector(
+      ':scope > button:is([aria-current="true"], [aria-pressed="true"]), :scope > a[aria-current="page"]'
+    )
     if (!target) return
 
     const align = () => {
@@ -26,9 +28,9 @@ export default function SelectionIndicator({ active }) {
     if (!window.ResizeObserver) return
     const observer = new ResizeObserver(align)
     observer.observe(group)
-    // 前面的按钮换行或计数变长时，选中按钮可能只改变位置。
-    group.querySelectorAll(':scope > button').forEach(button => observer.observe(button))
+    // 前面的选项换行或计数变长时，选中项可能只改变位置。
+    group.querySelectorAll(':scope > :is(button, a)').forEach(item => observer.observe(item))
     return () => observer.disconnect()
   }, [active])
-  return <span ref={ref} className="selection-indicator" aria-hidden="true" />
+  return <span ref={ref} className="selection-indicator" aria-hidden="true" hidden={active == null} />
 }

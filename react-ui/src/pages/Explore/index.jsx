@@ -2,6 +2,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { Orbit, TrendingUp } from 'lucide-react'
 import Header from '../../components/layout/Header'
 import Footer from '../../components/layout/Footer'
+import SelectionIndicator from '../../components/ui/SelectionIndicator'
 import Constellation from './Constellation'
 import { resolveView } from './exploreData'
 import './Explore.css'
@@ -22,6 +23,7 @@ export default function Explore() {
           <div className="explore-heading">
             <h1>探索</h1>
             <nav aria-label="探索视图">
+              <SelectionIndicator active={view} />
               {views.map(({ key, icon, title, to }) => (
                 <Link key={key} to={to} aria-current={view === key ? 'page' : undefined}>
                   {icon}{title}

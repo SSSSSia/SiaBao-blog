@@ -88,7 +88,7 @@ function Report({ data, selection, select }) {
         <><span className="audience-pair"><span title={row.source}>{row.source}</span><ArrowRight size={14} aria-label="到" /><span title={row.target}>{row.target}</span></span><b>{number(row.count)}</b></>}
       </List>
     </div>
-    <details className="audience-info">
+    <details className="audience-info smooth-details">
       <summary>
         <span>北京时间 · 已记录 {data.covered} 天</span>
         <span>统计说明 <ChevronDown size={14} aria-hidden="true" /></span>

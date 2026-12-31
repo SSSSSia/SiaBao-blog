@@ -82,12 +82,16 @@
 }
 
 .archive-views button:hover, .archive-library button:hover { color: var(--text-primary); }
-.archive-library { margin: .5rem 0 1rem; }
-.archive-library button { padding-inline: .45rem; }
-.archive-library button[aria-pressed="true"] {
-  color: var(--text-primary);
+.archive-library { position: relative; margin: .5rem 0 1rem; }
+.archive-library button { position: relative; padding-inline: .45rem; }
+.archive-library .selection-indicator {
+  border-radius: 6px;
   background: color-mix(in srgb, var(--color-accent) 22%, transparent);
 }
+@starting-style {
+  .archive-library .selection-indicator { opacity: 0; }
+}
+.archive-library button[aria-pressed="true"] { color: var(--text-primary); }
 .archive-library button[aria-pressed="true"] svg { fill: var(--color-accent); }
 .archive-filters { flex-wrap: wrap; margin-bottom: 1.25rem; }
 .archive-filters button { background: var(--bg-secondary); color: var(--text-primary); max-width: 100%; }
