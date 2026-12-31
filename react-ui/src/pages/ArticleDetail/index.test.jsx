@@ -424,8 +424,68 @@ describe('文章详情', () => {
     expect(panel).not.toHaveAttribute('inert')
     await user.click(readingButton('专注阅读'))
     expect(readingButton('退出专注')).toBeInTheDocument()
+    expect(readingButton('阅读设置')).toHaveFocus()
+    expect(document.querySelector('.reading-extras')).toHaveAttribute('inert')
+    await user.click(readingButton('阅读设置'))
+    await user.click(screen.getByLabelText('减小字号', { selector: 'button' }))
+    expect(screen.getByText('17 px')).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    expect(readingButton('退出专注')).toBeInTheDocument()
     await user.keyboard('{Escape}')
     expect(screen.queryByText('退出专注', { selector: 'button' })).not.toBeInTheDocument()
+    expect(document.querySelector('.reading-extras')).not.toHaveAttribute('inert')
+    expect(readingButton('阅读设置')).toHaveFocus()
+  })
+
+  it('长文只动画正文缩放，连续改字号清理上次动画，减少动态效果时直接落位', async () => {
+    openArticle(() => success({ ...article, content: '## 长文示例\n\n' + '正文。'.repeat(17000) }))
+    const body = (await screen.findByText('长文示例', { selector: 'h2' })).closest('.article-content')
+    expect(body.closest('.article-detail-page')).toHaveAttribute('data-long-article')
+    const cancel = vi.fn()
+    body.animate = vi.fn(() => ({ cancel }))
+    let motion = true
+    vi.stubGlobal('matchMedia', query => ({ matches: motion && query.includes('no-preference') }))
+    fireEvent.click(readingButton('阅读设置'))
+    fireEvent.click(readingButton('专注阅读'))
+    fireEvent.click(readingButton('阅读设置'))
+    const resize = label => fireEvent.click(screen.getByLabelText(label, { selector: 'button' }))
+    resize('增大字号')
+    resize('减小字号')
+    expect(cancel).toHaveBeenCalledTimes(1)
+    expect(body.animate.mock.calls.map(([frames]) => frames[0].transform)).toEqual(['scale(0.96)', 'scale(1.04)'])
+    motion = false
+    resize('增大字号')
+    expect(cancel).toHaveBeenCalledTimes(2)
+    expect(body.animate).toHaveBeenCalledTimes(2)
+    expect(screen.getByText('18 px')).toBeInTheDocument()
+  })
+
+  it('专注中改字号按当前偏差跟随同一行，手动滚动后立即交还定位', async () => {
+    openArticle(() => success({ ...article, content: '## 段落\n\n第一段正文。' }))
+    const paragraph = await screen.findByText('第一段正文。', { selector: 'p' })
+    const body = paragraph.closest('.article-content')
+    const page = body.closest('.article-detail-page')
+    fireEvent.click(readingButton('阅读设置'))
+    fireEvent.click(readingButton('专注阅读'))
+    expect(screen.getByLabelText('文章目录')).toHaveAttribute('inert')
+    fireEvent.click(readingButton('阅读设置'))
+    const scroll = vi.spyOn(window, 'scrollBy').mockImplementation(() => {})
+    page.getAnimations = vi.fn().mockReturnValueOnce([{ transitionProperty: '--reading-size' }]).mockReturnValue([])
+    body.getBoundingClientRect = () => ({ left: 0, top: -500, bottom: 1800, height: 2300 })
+    const tops = [100, 118, 103, 100, 150]
+    paragraph.getBoundingClientRect = () => ({ top: tops.shift() })
+    Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => paragraph })
+    try {
+      fireEvent.click(screen.getByLabelText('增大字号', { selector: 'button' }))
+      await waitFor(() => expect(scroll).toHaveBeenCalledTimes(2))
+      expect(scroll.mock.calls.map(([options]) => options.top)).toEqual([18, 3])
+      fireEvent.click(screen.getByLabelText('减小字号', { selector: 'button' }))
+      fireEvent.wheel(window)
+      await act(() => new Promise(requestAnimationFrame))
+      expect(scroll).toHaveBeenCalledTimes(2)
+    } finally {
+      delete document.elementFromPoint
+    }
   })
 
   it('目录点击平滑定位且不逐条闪回，重复点击、减少动态效果与直接打开仍可准确定位', async () => {

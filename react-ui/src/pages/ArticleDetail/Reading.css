@@ -4,26 +4,47 @@
   inherits: true;
   initial-value: 800px;
 }
+@property --reading-size {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 17px;
+}
+/* 导航、目录和操作区使用同一进度，切换专注阅读时留白随内容一起收起。 */
+@property --reading-chrome {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 1;
+}
 .article-detail-page {
   --reading-width: 800px;
   --reading-border: color-mix(in srgb, var(--text-primary) 15%, transparent);
   --reading-tint: color-mix(in srgb, var(--color-accent) 20%, var(--bg-primary));
-  --reading-header: 65px;
+  --reading-chrome: 1;
+  --reading-header: calc((var(--site-header-height, 64px) + 1px) * var(--reading-chrome));
+  --reading-aside: calc(336px * var(--reading-chrome));
 }
 .article-detail-page.reading-wide { --reading-width: 990px; }
 .article-detail-page.reading-narrow { --reading-width: 656px; }
 @media (prefers-reduced-motion: no-preference) {
-  .article-detail-page { transition: --reading-width 230ms cubic-bezier(.2, .75, .25, 1); }
+  .article-detail-page {
+    transition-property: --reading-width, --reading-size, --reading-chrome;
+    transition-duration: 230ms, 180ms, 230ms;
+    transition-timing-function: cubic-bezier(.2, .75, .25, 1);
+  }
+  /* 长文改字号只排版一次，由阅读控件在当前阅读行附近做缩放。 */
+  .article-detail-page[data-long-article] {
+    transition-property: --reading-width, --reading-chrome;
+    transition-duration: 230ms;
+  }
 }
 .article-detail-grid {
-  max-width: calc(var(--reading-width) + 384px);
-  grid-template-columns: minmax(0, 1fr) 288px;
-  gap: 48px;
+  max-width: calc(var(--reading-width) + 48px + var(--reading-aside));
+  grid-template-columns: minmax(0, 1fr) var(--reading-aside);
+  gap: 0;
 }
 .article-detail-page .article-detail,
 .article-detail-page .article-content { max-width: var(--reading-width); }
-.article-detail-grid.no-outline,
-.article-detail-page.is-focused .article-detail-grid {
+.article-detail-grid.no-outline {
   max-width: calc(var(--reading-width) + 48px);
   grid-template-columns: minmax(0, 1fr);
 }
@@ -32,6 +53,11 @@
   overflow-wrap: anywhere;
 }
 .article-detail-page .article-title { overflow-wrap: anywhere; }
+/* 由正文统一调整字号，避免每个链接各自过渡导致二次换行和阅读位置漂移。 */
+.article-detail-page .article-content a {
+  transition-property: color, background-color, border-color, text-decoration-color;
+}
+.article-detail-page .article-content a[id],
 .article-detail-page :is(.article-title, .article-content :is(h1,h2,h3,h4,h5,h6)) {
   scroll-margin-top: calc(var(--reading-header) + 20px);
 }
@@ -233,9 +259,27 @@
 }
 
 /* 专注模式保留退出和调节入口。 */
-.article-detail-page.is-focused { --reading-header: 0px; }
-.is-focused > :is(.header, .footer),
-.is-focused :is(.article-actions, .article-tags, .related-articles, .article-footer) {
+.article-detail-page.is-focused { --reading-chrome: 0; }
+.article-detail-page > .header {
+  height: var(--reading-header);
+  opacity: var(--reading-chrome);
+  transition: none;
+}
+.reading-extras {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: var(--reading-chrome);
+  transition: none;
+}
+.reading-extras[inert] { grid-template-rows: 0fr; }
+.reading-extras > div { min-height: 0; overflow: clip; }
+.is-focused > .header { visibility: hidden; border-bottom-width: 0; pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .article-detail-page > .header { transition: visibility 230ms; }
+  .reading-extras { transition: grid-template-rows 230ms cubic-bezier(.2, .75, .25, 1); }
+}
+.is-focused > .footer,
+.is-focused :is(.mobile-toc-toggle, .related-articles, .article-footer) {
   display: none;
 }
 .is-focused .reading-controls {
@@ -249,6 +293,14 @@
 /* 目录的滚动区域独立于正文。 */
 .article-detail-page .article-toc { padding: 0 12px 10px; border-radius: 8px; }
 .article-toc-wrapper { overscroll-behavior: contain; overflow: clip; }
+@media (width > 1024px) {
+  .article-detail-page .article-toc-wrapper {
+    justify-self: end;
+    width: min(100%, 288px);
+    opacity: var(--reading-chrome);
+  }
+  .article-detail-page .article-toc { width: 288px; }
+}
 .reading-toc-header {
   position: sticky;
   top: 0;
@@ -392,11 +444,10 @@
   .reading-image-toolbar button { min-height: 44px; min-width: 44px; }
 }
 @media (max-width: 768px) {
-  .article-detail-page { --reading-header: 57px; }
   .article-detail-page .main.article-detail-main { padding-top: 20px; }
   .article-detail-page .article-detail-grid { padding-inline: 18px; }
   .article-detail-page .article-meta { gap: 6px 12px; }
-  .article-detail-page:not(.is-focused) .article-actions {
+  .article-detail-page .article-actions {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     align-items: stretch;
@@ -431,6 +482,10 @@
     font-size: clamp(.75rem, 3.6vw, .8125rem);
   }
 }
-@media (max-width: 480px) {
-  .article-detail-page { --reading-header: 53px; }
+
+/* 改变预览图的实际大小，让放大后的可滚动范围与画面同步。 */
+@media (prefers-reduced-motion: no-preference) {
+  .reading-image-canvas img {
+    transition: width 180ms cubic-bezier(.2, .75, .25, 1), height 180ms cubic-bezier(.2, .75, .25, 1);
+  }
 }

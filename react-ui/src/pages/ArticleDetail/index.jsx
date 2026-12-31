@@ -496,6 +496,7 @@ function ArticlePage({ id, path }) {
   return (
     <div
       className={`page article-detail-page reading-${settings.width}${focused ? ' is-focused' : ''}`}
+      data-long-article={article?.content?.length > 50000 || undefined}
       style={{ '--reading-size': `${settings.fontSize}px` }}
     >
       {!loading && <ArticleMetadata article={article} publicPath={publicPath} />}
@@ -563,32 +564,36 @@ function ArticlePage({ id, path }) {
                   )}
                 </div>
 
-                <div className='article-actions' role='group' aria-label='文章操作'>
-                  <button
-                    type='button'
-                    className='article-like-btn'
-                    aria-label={likeLabel}
-                    aria-pressed={isLiked}
-                    onClick={handleLike}
-                  >
-                    <Heart size={20} fill={isLiked ? 'currentColor' : 'none'} />
-                    <span className='action-label-wide'>{likeLabel}</span>
-                    <span className='action-label-compact'>{compactLikeLabel}</span>
-                  </button>
+                <div className='reading-extras' inert={focused}>
+                  <div>
+                    <div className='article-actions' role='group' aria-label='文章操作'>
+                      <button
+                        type='button'
+                        className='article-like-btn'
+                        aria-label={likeLabel}
+                        aria-pressed={isLiked}
+                        onClick={handleLike}
+                      >
+                        <Heart size={20} fill={isLiked ? 'currentColor' : 'none'} />
+                        <span className='action-label-wide'>{likeLabel}</span>
+                        <span className='action-label-compact'>{compactLikeLabel}</span>
+                      </button>
 
-                  <LibraryActions id={id} />
-                  <Share title={article.title} url={shareUrl} />
-                </div>
+                      <LibraryActions id={id} />
+                      <Share title={article.title} url={shareUrl} />
+                    </div>
 
-                {!!article.tags?.length && (
-                  <div className='article-tags'>
-                    {article.tags.map((tag, index) => (
-                      <span key={getTagKey(tag, index)} className='tag'>
-                        #{getTagName(tag)}
-                      </span>
-                    ))}
+                    {!!article.tags?.length && (
+                      <div className='article-tags'>
+                        {article.tags.map((tag, index) => (
+                          <span key={getTagKey(tag, index)} className='tag'>
+                            #{getTagName(tag)}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                )}
+                </div>
               </header>
 
               <ReadingResume position={!completed && history.has(id) && resume} onContinue={continueReading} onDismiss={dismissResume} />
@@ -635,8 +640,8 @@ function ArticlePage({ id, path }) {
             )}
           </div>}
 
-          {headings.length > 0 && !focused && (
-            <ArticleOutline publicPath={publicPath} headings={headings} current={activeHeading} progress={progress} />
+          {headings.length > 0 && (
+            <ArticleOutline publicPath={publicPath} headings={headings} current={activeHeading} progress={progress} focused={focused} />
           )}
         </PageTransition>
       </main>

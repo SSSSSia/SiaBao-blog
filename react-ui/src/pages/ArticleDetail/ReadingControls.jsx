@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import SelectionIndicator from '../../components/ui/SelectionIndicator'
 import {
@@ -35,15 +35,11 @@ export function LibraryActions({ id }) {
 
 const widths = { narrow: '窄版', normal: '标准', wide: '宽版' }
 
-// 专注模式下，宽度变化会让前文重新换行。让正在读的文字保持在视口原处。
-function keepReadingLine(controls) {
-  const page = controls.closest('.article-detail-page')
-  const body = page.querySelector('.article-content')
-  const bounds = body?.getBoundingClientRect()
-  if (!bounds || bounds.top >= 0 || bounds.bottom <= 0) return
-
+function readingAnchor(body, controls, bounds) {
   const x = bounds.left + 24
-  const y = 48
+  const panel = controls.querySelector('.reading-popover:not([inert])')?.getBoundingClientRect()
+  const y = panel && panel.left <= x ? panel.bottom + 12 : 96
+  if (y >= window.innerHeight || y >= bounds.bottom) return
   const caret = document.caretPositionFromPoint?.(x, y)
   let anchor = document.elementFromPoint(x, y)
   if (!body.contains(anchor)) return
@@ -51,22 +47,40 @@ function keepReadingLine(controls) {
     anchor = document.createRange()
     anchor.setStart(caret.offsetNode, caret.offset)
     anchor.collapse(true)
+  } else if (!caret) {
+    anchor = document.caretRangeFromPoint?.(x, y) || anchor
   }
-  const top = anchor.getBoundingClientRect().top
+  return anchor === body ? null : anchor
+}
+
+// 连续调整时复用同一文字，即使换行也不改选下一行。读者已经滚动则重新取点。
+function keepReadingLine(controls, previous) {
+  previous?.stop()
+  const page = controls.closest('.article-detail-page')
+  const body = page.querySelector('.article-content')
+  const bounds = body?.getBoundingClientRect()
+  if (!bounds || bounds.top >= 0 || bounds.bottom <= 0) return
+
+  const reuse = previous && Math.abs(previous.anchor.getBoundingClientRect().top - previous.top) < 1
+  const anchor = reuse ? previous.anchor : readingAnchor(body, controls, bounds)
+  if (!anchor) return
+  const top = reuse ? previous.top : anchor.getBoundingClientRect().top
   const controller = new AbortController()
   const stop = () => controller.abort()
-  for (const event of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
-    window.addEventListener(event, stop, { signal: controller.signal, passive: true })
+  for (const event of ['wheel', 'touchstart', 'pointerdown', 'keydown', 'popstate', 'hashchange']) {
+    // 捕获阶段已经结束，触发退出专注的这次 Esc 不会取消自己的定位。
+    window.addEventListener(event, stop, { signal: controller.signal, passive: true, capture: true })
   }
   function follow() {
     if (controller.signal.aborted || !body.isConnected) return stop()
     const delta = anchor.getBoundingClientRect().top - top
     if (Math.abs(delta) >= 1) window.scrollBy({ top: delta, behavior: 'instant' })
-    if (page.getAnimations?.().some(a => a.transitionProperty === '--reading-width')) {
+    if (page.getAnimations?.().some(a => a.transitionProperty?.startsWith('--reading-'))) {
       requestAnimationFrame(follow)
     } else stop()
   }
   requestAnimationFrame(follow)
+  return { stop, anchor, top }
 }
 
 export function ReadingControls({ settings, setSettings, focused, setFocused, onClear }) {
@@ -76,8 +90,40 @@ export function ReadingControls({ settings, setSettings, focused, setFocused, on
   const trigger = useRef(null)
   const clearAction = useRef(null)
   const wasConfirming = useRef(false)
+  const readingLine = useRef(null)
+  const previousSize = useRef(settings.fontSize)
+  useLayoutEffect(() => {
+    const from = previousSize.current
+    previousSize.current = settings.fontSize
+    if (from === settings.fontSize) return
+    const body = controls.current.closest('[data-long-article]')?.querySelector('.article-content')
+    if (!body?.animate || !window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches) return
+
+    // 大型题库每帧重排数千个节点会跳帧。用最终排版围绕阅读行缩放，限制横向溢出。
+    const bounds = body.getBoundingClientRect()
+    const line = readingLine.current?.anchor.getBoundingClientRect().top ?? Math.max(0, bounds.top)
+    const transformOrigin = `50% ${line - bounds.top}px`
+    const scale = Math.min(1.04, Math.max(.96, from / settings.fontSize))
+    const motion = body.animate([
+      { transformOrigin, transform: `scale(${scale})` },
+      { transformOrigin, transform: 'scale(1)' },
+    ], { duration: 190, easing: 'cubic-bezier(.2, .75, .25, 1)' })
+    return () => motion.cancel()
+  }, [settings.fontSize])
+  useLayoutEffect(() => () => readingLine.current?.stop(), [])
+  const preserveLine = useCallback(() => {
+    readingLine.current = keepReadingLine(controls.current, readingLine.current)
+  }, [])
+  const toggleFocus = useCallback((value) => {
+    preserveLine()
+    setOpen(false)
+    setConfirm(false)
+    setFocused(value)
+    trigger.current?.focus({ preventScroll: true })
+  }, [preserveLine, setFocused])
   const change = (next) => {
-    if (focused && next.width && next.width !== settings.width) keepReadingLine(controls.current)
+    if (next.width === settings.width) return
+    preserveLine()
     const updated = { ...settings, ...next }
     saveSettings(updated)
     setSettings(updated)
@@ -97,7 +143,7 @@ export function ReadingControls({ settings, setSettings, focused, setFocused, on
       if (open) {
         close()
         trigger.current?.focus({ preventScroll: true })
-      } else setFocused(false)
+      } else toggleFocus(false)
     }
     document.addEventListener('pointerdown', outside)
     document.addEventListener('keydown', escape)
@@ -105,7 +151,7 @@ export function ReadingControls({ settings, setSettings, focused, setFocused, on
       document.removeEventListener('pointerdown', outside)
       document.removeEventListener('keydown', escape)
     }
-  }, [open, focused, setFocused])
+  }, [open, focused, toggleFocus])
 
   useLayoutEffect(() => {
     let observer
@@ -127,6 +173,7 @@ export function ReadingControls({ settings, setSettings, focused, setFocused, on
   }, [open, confirm])
 
   const clear = () => {
+    preserveLine()
     clearReadingLibrary()
     clearReadingHistory()
     saveSettings(null)
@@ -145,7 +192,7 @@ export function ReadingControls({ settings, setSettings, focused, setFocused, on
         <SlidersHorizontal size={16} />阅读设置
       </button>
       {focused && (
-        <button className='reading-action' onClick={() => setFocused(false)}>
+        <button className='reading-action' onClick={() => toggleFocus(false)}>
           <X size={16} />退出专注
         </button>
       )}
@@ -180,7 +227,7 @@ export function ReadingControls({ settings, setSettings, focused, setFocused, on
           ))}
         </div>
         {!focused && (
-          <button className='reading-focus' onClick={() => { setFocused(true); setOpen(false) }}>
+          <button className='reading-focus' onClick={() => toggleFocus(true)}>
             <Scan size={16} />专注阅读
           </button>
         )}

@@ -30,11 +30,11 @@ function followHeading(panel, animate) {
   if (smooth) return () => panel.scrollTo({ top: panel.scrollTop, behavior: 'instant' })
 }
 
-export default function ArticleOutline({ headings, current, progress, publicPath }) {
+export default function ArticleOutline({ headings, current, progress, publicPath, focused = false }) {
   const { pathname, search } = useLocation()
   const [mobileOpen, setMobileOpen, mobile] = useMobilePanel(1024)
   const [collapsed, setCollapsed] = useState(false)
-  const hidden = mobile && !mobileOpen
+  const hidden = focused || (mobile && !mobileOpen)
   const [feedback, setFeedback] = useState(null)
   const sidebar = useRef(null)
   const scroller = useRef(null)
