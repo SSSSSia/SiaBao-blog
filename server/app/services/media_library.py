@@ -5,7 +5,7 @@ import logging
 import re
 import shutil
 from collections import defaultdict
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import quote, unquote
 from uuid import uuid4
@@ -14,8 +14,11 @@ from app.core import APIException
 from app.services import article_history, file_repository as repo
 from app.services.series_service import load_config
 
-EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg"}
-GRACE_DAYS = 30
+IMAGE_TYPES = {
+    ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
+    ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml",
+}
+EXTENSIONS = set(IMAGE_TYPES)
 MEDIA_PATH = re.compile(r"(?<![\w.-])public/uploads/([\w.-]+/[^/\\\r\n?\"<>#]*?\.(?:jpe?g|png|gif|webp|svg))(?=$|[^\w.])", re.I)
 
 
@@ -103,15 +106,13 @@ def _record(root: Path, key: str) -> tuple[Path, dict]:
     if not re.fullmatch("[a-f0-9]{32}", key):
         raise APIException("无效的回收站编号")
     directory = _trash() / key
-    if directory.is_symlink() or (directory / "content.bin").is_symlink():
+    if any(p.is_symlink() for p in (_trash(), directory, directory / "info.json", directory / "content.bin")):
         raise APIException("无效的回收站文件")
     try:
         record = json.loads((directory / "info.json").read_text(encoding="utf-8"))
-        image_path(root, record["path"])
-        removed = datetime.fromisoformat(record["removed_at"])
-        eligible = removed + timedelta(days=GRACE_DAYS)
-        return directory, {**record, "id": key, "eligible_at": eligible.isoformat(),
-                           "can_purge": datetime.now(UTC) >= eligible}
+        original = image_path(root, record["path"])
+        datetime.fromisoformat(record["removed_at"])
+        return directory, {**record, "id": key, "filename": original.name}
     except FileNotFoundError as exc:
         raise APIException("回收站文件不存在", status_code=404) from exc
     except (KeyError, ValueError, TypeError) as exc:
@@ -141,9 +142,10 @@ def inventory(root: Path) -> dict:
     for directory in _trash().iterdir() if _trash().exists() else []:
         if directory.is_dir() and (directory / "info.json").is_file():
             _, row = _record(root, directory.name)
-            trash.append({**row, "references": refs.get(row["path"], [])})
+            links = refs.get(row["path"], [])
+            trash.append({**row, "references": links, "can_purge": not links})
     return {"items": sorted(items, key=lambda x: x["modified_at"], reverse=True),
-            "trash": sorted(trash, key=lambda x: x["removed_at"], reverse=True), "grace_days": GRACE_DAYS}
+            "trash": sorted(trash, key=lambda x: x["removed_at"], reverse=True)}
 
 
 def _copy_verified(source: Path, target: Path) -> None:
@@ -238,17 +240,24 @@ def recycle(root: Path, key: str, refs: dict | None = None) -> dict:
     return {**record, "id": directory.name}
 
 
-def finish(root: Path, key: str, *, restore: bool) -> None:
+def trash_file(root: Path, key: str) -> tuple[Path, dict]:
+    """预览、恢复和永久删除只操作已核对的私有副本。"""
     directory, record = _record(root, key)
     source = directory / "content.bin"
     if not source.is_file() or source.stat().st_size != record.get("size"):
         raise APIException("回收文件不完整，请检查备份", status_code=409)
+    return source, record
+
+
+def finish(root: Path, key: str, *, restore: bool) -> None:
+    source, record = trash_file(root, key)
+    directory = source.parent
     if restore:
         target = image_path(root, record["path"])
         target.parent.mkdir(parents=True, exist_ok=True)
         _copy_verified(source, target)
-    elif not record["can_purge"] or references().get(record["path"]):
-        raise APIException("保留期未结束或图片仍有引用", status_code=409)
+    elif references().get(record["path"]):
+        raise APIException("图片仍有引用，请先恢复原图或移除引用", status_code=409)
     source.unlink()
     (directory / "info.json").unlink()
     directory.rmdir()

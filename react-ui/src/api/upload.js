@@ -61,6 +61,9 @@ export default {
 const library = API_BASE + '/upload/library'
 export const mediaApi = {
   list: () => get(library),
+  preview: (id, signal) => get(library + '/trash/' + encodeURIComponent(id) + '/preview', {}, {
+    responseType: 'blob', cache: 'no-store', signal,
+  }),
   recycle: path => post(library + '/trash', { path }),
   restore: id => post(library + '/trash/' + id + '/restore'),
   purge: id => del(library + '/trash/' + id),

@@ -1,6 +1,5 @@
 """在临时目录通过真实 API 测试图片引用、隔离与恢复。"""
 import json
-from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi import FastAPI
@@ -57,6 +56,50 @@ async def test_inventory_is_private_and_tracks_all_sources(library):
     assert (await client.post(URL + "/trash", json={"path": "general/free.png"})).status_code == 401
 
 
+async def test_trash_preview_is_private_and_uses_the_archived_copy(library):
+    client, root, app, _ = library
+    row = (await client.post(URL + "/trash", json={"path": "general/free.png"})).json()["data"]
+    preview = URL + "/trash/" + row["id"] + "/preview"
+    original = root / "general/free.png"
+    assert not original.exists()
+    original.write_bytes(b"replacement")
+    res = await client.get(preview)
+    assert res.status_code == 200 and res.content == b"free.png"
+    assert res.headers["content-type"] == "image/png"
+    assert "no-store" in res.headers["cache-control"]
+    assert res.headers["x-content-type-options"] == "nosniff"
+    assert (await client.get(URL + "/trash/invalid/preview")).status_code == 400
+    app.dependency_overrides.clear()
+    assert (await client.get(preview)).status_code == 401
+    assert (await client.delete(URL + "/trash/" + row["id"])).status_code == 401
+
+
+async def test_newly_recycled_image_can_be_purged_immediately_without_touching_replacement(library):
+    client, root, _, _ = library
+    await client.post(URL + "/trash", json={"path": "general/free.png"})
+    row = (await client.get(URL)).json()["data"]["trash"][0]
+    assert row["can_purge"]
+    target = URL + "/trash/" + row["id"]
+    original = root / "general/free.png"
+    original.write_bytes(b"replacement")
+    assert (await client.delete(target)).status_code == 200
+    assert original.read_bytes() == b"replacement"
+    assert (await client.get(target + "/preview")).status_code == 404
+    assert (await client.get(URL)).json()["data"]["trash"] == []
+
+
+async def test_incomplete_trash_content_cannot_be_previewed_restored_or_purged(library):
+    client, _, _, _ = library
+    row = (await client.post(URL + "/trash", json={"path": "general/free.png"})).json()["data"]
+    target = URL + "/trash/" + row["id"]
+    archived = repo.DATA_DIR / "media-trash" / row["id"] / "content.bin"
+    archived.write_bytes(b"partial")
+    assert (await client.get(target + "/preview")).status_code == 409
+    assert (await client.post(target + "/restore")).status_code == 409
+    assert (await client.delete(target)).status_code == 409
+    assert archived.exists()
+
+
 async def test_recycle_restore_never_overwrites_and_rechecks_before_purge(library):
     client, root, _, _ = library
     src = root / "general/free.png"
@@ -64,7 +107,6 @@ async def test_recycle_restore_never_overwrites_and_rechecks_before_purge(librar
     assert result.status_code == 200 and not src.exists()
     row = (await client.get(URL)).json()["data"]["trash"][0]
     target = URL + "/trash/" + row["id"]
-    assert (await client.delete(target)).status_code == 409
     src.write_bytes(b"newer")
     assert (await client.post(target + "/restore")).status_code == 409
     assert src.read_bytes() == b"newer"
@@ -75,12 +117,13 @@ async def test_recycle_restore_never_overwrites_and_rechecks_before_purge(librar
     row = (await client.get(URL)).json()["data"]["trash"][0]
     target = URL + "/trash/" + row["id"]
     record = repo.DATA_DIR / "media-trash" / row["id"] / "info.json"
-    old = json.loads(record.read_text())
-    old["removed_at"] = (datetime.now(UTC) - timedelta(days=31)).isoformat()
-    record.write_text(json.dumps(old))
     profile = repo.DATA_DIR / "site_config.json"
     profile.write_text(json.dumps({"user_profile": {"avatar": "/public/uploads/general/free.png"}}))
     assert (await client.delete(target)).status_code == 409
+    assert not (await client.get(URL)).json()["data"]["trash"][0]["can_purge"]
+    profile.write_text("{")
+    assert (await client.delete(target)).status_code == 503
+    assert record.exists()
     profile.write_text("{}")
     assert (await client.delete(target)).status_code == 200
     assert not record.exists()
@@ -126,10 +169,6 @@ async def test_relative_markdown_and_profile_paths_protect_all_operations(librar
     assert entries["profile.jpg"]["references"][0]["kind"] == "site"
     await client.post(URL + "/trash", json={"path": "general/free.png"})
     row = (await client.get(URL)).json()["data"]["trash"][0]
-    record = repo.DATA_DIR / "media-trash" / row["id"] / "info.json"
-    data = json.loads(record.read_text())
-    data["removed_at"] = (datetime.now(UTC) - timedelta(days=32)).isoformat()
-    record.write_text(json.dumps(data))
     revisions = repo.DATA_DIR / "revisions"
     revisions.mkdir(exist_ok=True)
     (revisions / "draft.json").write_text(json.dumps({"content": "![图](./public/uploads/general/free.png)"}))

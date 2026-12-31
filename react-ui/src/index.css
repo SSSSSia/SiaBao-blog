@@ -79,6 +79,9 @@ html {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* 前台使用文档滚动，路由加载和弹窗锁滚时保持相同的内容宽度。 */
+html:not([data-admin]) { scrollbar-gutter: stable; }
+
 body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
     'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;

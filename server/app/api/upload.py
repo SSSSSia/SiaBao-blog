@@ -188,6 +188,24 @@ async def recycle_image(body: ImageKey, _admin: Annotated[dict, Depends(get_admi
         return R.ok(data=library.recycle(UPLOAD_BASE_DIR, body.path))
 
 
+@router.get("/library/trash/{key}/preview")
+async def preview_trash_image(key: str, _admin: Annotated[dict, Depends(get_admin_user)]) -> Response:
+    # 锁内读取，避免预览与恢复或删除同时发生时读错文件。回收站不挂载到 public。
+    async with repo._index_lock:
+        source, record = library.trash_file(UPLOAD_BASE_DIR, key)
+        content = source.read_bytes()
+    return Response(
+        content=content,
+        media_type=library.IMAGE_TYPES[Path(record["filename"]).suffix.lower()],
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'; sandbox",
+            "Content-Disposition": "attachment",
+        },
+    )
+
+
 @router.post("/library/trash/{key}/restore")
 async def restore_image(key: str, _admin: Annotated[dict, Depends(get_admin_user)]) -> R:
     async with repo._index_lock:

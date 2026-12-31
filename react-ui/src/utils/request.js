@@ -158,21 +158,21 @@ export async function request(url, options = {}, timeout = DEFAULT_TIMEOUT) {
       headers['Authorization'] = `Bearer ${token}`;
     }
 
+    const { responseType, signal, ...fetchOptions } = options;
     const response = await fetch(url, {
-      ...options,
-      signal: controller.signal,
+      ...fetchOptions,
+      signal: signal && AbortSignal.any ? AbortSignal.any([controller.signal, signal]) : controller.signal,
       headers,
     });
 
-    clearTimeout(timeoutId);
+    // 仅成功的二进制请求跳过 JSON 解析，鉴权失败仍走统一错误处理。
+    if (response.ok && responseType === 'blob') return await response.blob();
 
     // 解析 JSON 响应
     const jsonData = await response.json().catch(() => null);
 
     return processJsonResponse(response, jsonData);
   } catch (error) {
-    clearTimeout(timeoutId);
-
     // 如果是 ApiError，直接抛出
     if (error instanceof ApiError) {
       throw error;
@@ -185,6 +185,8 @@ export async function request(url, options = {}, timeout = DEFAULT_TIMEOUT) {
 
     // 其他错误
     throw error;
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 
