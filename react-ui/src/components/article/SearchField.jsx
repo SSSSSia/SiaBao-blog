@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowRight, Clock3, FileText, Search, X } from 'lucide-react'
 import { articleApi } from '../../api/articles'
 import { clearSearches, recentSearches, rememberSearch } from '../../utils/searchHistory'
@@ -12,6 +12,7 @@ export default function SearchField({ query = '', onSearch, onOpenArticle, onClo
   const [previous, setPrevious] = useState(query)
   const [open, setOpen] = useState(quick)
   const [history, setHistory] = useState(recentSearches)
+  const [leaving, setLeaving] = useState(null)
   const [active, setActive] = useState(-1)
   const [response, setResponse] = useState(null)
   const composing = useRef(false)
@@ -37,11 +38,47 @@ export default function SearchField({ query = '', onSearch, onOpenArticle, onClo
 
   const results = response?.articles ?? []
   const options = open ? (term ? results : history) : []
+  const displayed = leaving || options
   const selected = options[active]
   const selectedId = selected ? listId + '-' + active : undefined
-  useEffect(() => {
-    if (selectedId) document.getElementById(selectedId)?.scrollIntoView?.({ block: 'nearest' })
+
+  // 候选项可换行，按实际行高和位置移动同一块高亮，避免悬停和键盘产生两个选中项。
+  useLayoutEffect(() => {
+    const item = selectedId && document.getElementById(selectedId)
+    if (!item) return
+    const list = item.parentElement
+    const measure = () => {
+      list.style.setProperty('--option-y', item.offsetTop + 'px')
+      list.style.setProperty('--option-height', item.offsetHeight + 'px')
+    }
+    measure()
+    item.scrollIntoView?.({ block: 'nearest' })
+    const observer = window.ResizeObserver && new ResizeObserver(measure)
+    observer?.observe(list)
+    observer?.observe(item)
+    return () => observer?.disconnect()
   }, [selectedId])
+
+  // 退出时仅保留上一份列表用于淡出，键盘、焦点和搜索逻辑立即关闭。
+  useEffect(() => {
+    if (!leaving) return
+    const timeout = setTimeout(() => setLeaving(null), 150)
+    return () => clearTimeout(timeout)
+  }, [leaving])
+
+  function openPanel() {
+    setLeaving(null)
+    setOpen(true)
+  }
+
+  function closePanel() {
+    if (!quick && open && !term && history.length &&
+      window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches) {
+      setLeaving(history)
+    }
+    setOpen(false)
+    setActive(-1)
+  }
 
   function cancelPending() {
     clearTimeout(timer.current)
@@ -53,7 +90,8 @@ export default function SearchField({ query = '', onSearch, onOpenArticle, onClo
     setValue(next)
     setActive(-1)
     setResponse(null)
-    setOpen(true)
+    if (!quick && next.trim()) closePanel()
+    else openPanel()
     if (composing.current) return
     const q = next.trim()
     const version = generation.current
@@ -78,7 +116,7 @@ export default function SearchField({ query = '', onSearch, onOpenArticle, onClo
     if (!next && quick) return
     rememberSearch(next)
     setHistory(recentSearches())
-    setOpen(false)
+    closePanel()
     setValue(next)
     if (option && typeof option !== 'string') onOpenArticle(option)
     else onSearch(next, { replace: false })
@@ -89,13 +127,13 @@ export default function SearchField({ query = '', onSearch, onOpenArticle, onClo
     if (event.key === 'Escape') {
       event.preventDefault()
       if (quick) onClose()
-      else setOpen(false)
+      else closePanel()
     } else if (event.key === 'Enter') {
       event.preventDefault()
       choose(selected)
     } else if (!open && !term && history.length && event.key === 'ArrowDown') {
       event.preventDefault()
-      setOpen(true)
+      openPanel()
       setActive(0)
     } else if (options.length && ['ArrowUp', 'ArrowDown'].includes(event.key)) {
       event.preventDefault()
@@ -107,7 +145,7 @@ export default function SearchField({ query = '', onSearch, onOpenArticle, onClo
   return (
     <div className={'reader-search' + (quick ? ' reader-search--quick' : '')}
       onBlur={event => {
-        if (!quick && !event.currentTarget.contains(event.relatedTarget)) setOpen(false)
+        if (!quick && !event.currentTarget.contains(event.relatedTarget)) closePanel()
       }}>
       <div className="reader-search-bar">
         <Search size={19} aria-hidden="true" />
@@ -115,8 +153,8 @@ export default function SearchField({ query = '', onSearch, onOpenArticle, onClo
           aria-expanded={options.length > 0} aria-controls={options.length ? listId : undefined}
           aria-activedescendant={selectedId} aria-autocomplete="list" autoComplete="off" enterKeyHint="search"
           placeholder="搜索标题、正文、代码或标签" value={value}
-          onFocus={() => { setHistory(recentSearches()); setOpen(true); setActive(-1) }}
-          onClick={() => setOpen(true)}
+          onFocus={() => { setHistory(recentSearches()); openPanel(); setActive(-1) }}
+          onClick={openPanel}
           onCompositionStart={() => { composing.current = true; cancelPending() }}
           onCompositionEnd={event => { composing.current = false; edit(event.currentTarget.value) }}
           onChange={event => edit(event.target.value)} onKeyDown={onKeyDown} />
@@ -125,27 +163,30 @@ export default function SearchField({ query = '', onSearch, onOpenArticle, onClo
           cancelPending()
           if (!quick) onSearch('', { replace: false })
           input.current.focus()
-          if (!quick) setOpen(false)
+          if (!quick) closePanel()
         }}><X size={17} /></button>}
         {quick && <button type="button" className="reader-search-close" onClick={onClose}>取消</button>}
       </div>
-      {(quick || options.length > 0) && (
-        <div className="reader-search-panel">
-          {!term && history.length > 0 && <div className="reader-search-label">
+      {(quick || displayed.length > 0) && (
+        <div className="reader-search-panel" inert={!!leaving} aria-hidden={!!leaving}>
+          {(!term || leaving) && displayed.length > 0 && <div className="reader-search-label">
             最近搜索
             <button type="button" aria-label="清空最近搜索" onMouseDown={event => event.preventDefault()} onClick={() => {
               clearSearches()
               setHistory([])
               setActive(-1)
               input.current.focus()
+              if (!quick) closePanel()
             }}>清空</button>
           </div>}
-          {!!options.length && <div id={listId} role="listbox" aria-label={term ? '匹配文章' : '最近搜索'}>
-            {options.map((item, i) => (
+          {!!displayed.length && <div id={listId} role="listbox" aria-label={term && !leaving ? '匹配文章' : '最近搜索'}>
+            {displayed.map((item, i) => (
               <div role="option" aria-selected={i === active} key={item.id ?? item}
                 id={listId + '-' + i} className="reader-search-option"
                 onMouseDown={event => event.preventDefault()}
-                onMouseMove={() => setActive(i)}
+                onPointerMove={event => {
+                  if (event.pointerType !== 'touch' && i !== active) setActive(i)
+                }}
                 onClick={() => choose(item)}>
                 {typeof item === 'string' ? <><Clock3 size={16} /><span>{item}</span></> : <>
                   <FileText size={18} />

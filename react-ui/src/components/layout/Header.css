@@ -50,6 +50,24 @@
   width: 100%;
 }
 
+.header-nav-underline { display: none; }
+
+@media (min-width: 769px) {
+  .header-nav-link::after { content: none; }
+  .header-nav-underline {
+    display: block;
+    position: absolute;
+    left: 0;
+    bottom: -2px;
+    width: 100%;
+    height: 1px;
+    background: var(--color-accent);
+    transform-origin: left;
+    pointer-events: none;
+    transition: none;
+  }
+}
+
 .header-mobile-toggle {
   display: none;
   align-items: center;

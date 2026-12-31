@@ -1,7 +1,33 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { Check, ChevronDown, ChevronUp, Link2, List, X } from 'lucide-react'
+import { Check, ChevronUp, Link2, List, X } from 'lucide-react'
 import { copyText } from './articleContent'
+
+function followHeading(panel, animate) {
+  const list = panel.querySelector('.toc-list')
+  const row = list.querySelector('.toc-active')
+  if (!row?.offsetHeight || !panel.clientHeight) {
+    delete list.dataset.tracking
+    return
+  }
+
+  const { offsetTop: top, offsetHeight: height } = row
+  const tracking = list.hasAttribute('data-tracking')
+  list.style.setProperty('--toc-y', top + 'px')
+  list.style.setProperty('--toc-height', height + 'px')
+  list.dataset.tracking = ''
+
+  // 不用 scrollIntoView，避免把正文一起滚走。初次定位和布局变化直接对齐。
+  const { scrollTop, clientHeight } = panel
+  if (top >= scrollTop && top + height <= scrollTop + clientHeight) return
+  const smooth = animate && tracking && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  panel.scrollTo({
+    top: Math.max(0, top - Math.max(0, clientHeight - height) / 2),
+    behavior: smooth ? 'smooth' : 'instant',
+  })
+  // 反向滚动时新章节可能已在视野内，先终止上次仍在进行的平滑滚动。
+  if (smooth) return () => panel.scrollTo({ top: panel.scrollTop, behavior: 'instant' })
+}
 
 export default function ArticleOutline({ headings, current, progress, publicPath }) {
   const { pathname, search } = useLocation()
@@ -9,23 +35,29 @@ export default function ArticleOutline({ headings, current, progress, publicPath
   const [collapsed, setCollapsed] = useState(false)
   const [feedback, setFeedback] = useState(null)
   const sidebar = useRef(null)
+  const scroller = useRef(null)
   const toggle = useRef(null)
   const closeButton = useRef(null)
   const timer = useRef(null)
 
   useEffect(() => () => clearTimeout(timer.current), [])
 
-  useEffect(() => {
-    // 只移动目录自身，避免 scrollIntoView 连带滚动整页。
-    const panel = sidebar.current
-    const link = panel.querySelector('[aria-current="location"]')
-    if (!link) return
-    const item = link.getBoundingClientRect()
-    const bounds = panel.getBoundingClientRect()
-    if (item.top < bounds.top + 54 || item.bottom > bounds.bottom) {
-      panel.scrollTop += item.top - bounds.top - panel.clientHeight / 2
+  useLayoutEffect(() => {
+    if (!collapsed) return followHeading(scroller.current, true)
+  }, [current, collapsed, mobileOpen, headings])
+
+  useLayoutEffect(() => {
+    const panel = scroller.current
+    const list = panel.querySelector('.toc-list')
+    if (collapsed) {
+      delete list.dataset.tracking
+      return
     }
-  }, [current, collapsed, mobileOpen])
+    const observer = window.ResizeObserver && new ResizeObserver(() => followHeading(panel, false))
+    observer?.observe(panel)
+    observer?.observe(list)
+    return () => observer?.disconnect()
+  }, [collapsed])
 
   useEffect(() => {
     if (!mobileOpen) return
@@ -36,7 +68,7 @@ export default function ArticleOutline({ headings, current, progress, publicPath
         toggle.current?.focus({ preventScroll: true })
       }
       if (e.key === 'Tab') {
-        const links = sidebar.current.querySelectorAll('button, a')
+        const links = sidebar.current.querySelectorAll(':is(button, a):not([inert] *)')
         const last = links[links.length - 1]
         if (e.shiftKey && e.target === links[0]) {
           e.preventDefault()
@@ -82,11 +114,12 @@ export default function ArticleOutline({ headings, current, progress, publicPath
             <h3 className='toc-title'>目录</h3>
             <span>{progress}%</span>
             <button
+              className='toc-collapse-button' aria-controls='article-outline-sections'
               onClick={() => setCollapsed(!collapsed)}
               aria-label={collapsed ? '展开目录' : '折叠目录'}
               aria-expanded={!collapsed}
             >
-              {collapsed ? <ChevronDown size={17} /> : <ChevronUp size={17} />}
+              <ChevronUp size={17} />
             </button>
             <button
               ref={closeButton} className='mobile-toc-close' aria-label='关闭目录'
@@ -95,27 +128,31 @@ export default function ArticleOutline({ headings, current, progress, publicPath
               <X size={18} />
             </button>
           </div>
-          {!collapsed && (
-            <ul className='toc-list'>
-              {headings.map(({ id, text, level }) => (
-                <li
-                  key={id} className={`toc-item ${current === id ? 'toc-active' : ''}`}
-                  style={{ paddingInlineStart: `${(level - 1) * 0.55}rem` }}
-                >
-                  <Link
-                    to={{ pathname, search, hash: '#' + encodeURIComponent(id) }} replace
-                    onClick={() => setMobileOpen(false)}
-                    aria-current={current === id ? 'location' : undefined}
-                  >
-                    {text}
-                  </Link>
-                  <button className='reading-link' aria-label={`复制章节链接：${text}`} onClick={() => copy(id)}>
-                    {feedback?.id === id && feedback.ok ? <Check size={15} /> : <Link2 size={15} />}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
+          <div id='article-outline-sections' className='toc-fold' aria-hidden={collapsed} inert={collapsed}>
+            <div className='toc-clip'>
+              <div className='toc-scroll' ref={scroller}>
+                <ul className='toc-list'>
+                  {headings.map(({ id, text, level }) => (
+                    <li
+                      key={id} className={`toc-item ${current === id ? 'toc-active' : ''}`}
+                      style={{ paddingInlineStart: `${(level - 1) * 0.55}rem` }}
+                    >
+                      <Link
+                        to={{ pathname, search, hash: '#' + encodeURIComponent(id) }} replace
+                        onClick={() => setMobileOpen(false)}
+                        aria-current={current === id ? 'location' : undefined}
+                      >
+                        {text}
+                      </Link>
+                      <button className='reading-link' aria-label={`复制章节链接：${text}`} onClick={() => copy(id)}>
+                        {feedback?.id === id && feedback.ok ? <Check size={15} /> : <Link2 size={15} />}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </div>
           {feedback && (
             <span role='status' className='reading-copy-status'>
               {feedback.ok ? '已复制章节链接' : '复制失败，请长按或右击章节链接复制'}

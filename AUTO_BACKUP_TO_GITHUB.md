@@ -4,7 +4,7 @@
 
 ## 首次核验
 
-服务器需要 Git 和 Python 3.8 或以上版本。脚本只使用标准库。示例沿用生产 Compose 的目录和 `main` 分支，已有 `master` 分支的仓库可指定 `--branch master`。
+服务器需要支持 `git commit --pathspec-from-file` 的 Git 和 Python 3.8 或以上版本。脚本只使用标准库。示例沿用生产 Compose 的目录和 `main` 分支，已有 `master` 分支的仓库可指定 `--branch master`。
 
 ```bash
 cd /root/blog/SiaBao-blog
@@ -27,6 +27,26 @@ python3 ops/content_backup.py verify /root/blog/sia-blog-content
 - **重新检查** 读取备份回执并检查站点，不发起同步。同步、原有备份任务和部署核验共用一把锁。
 
 两种备份使用同一份范围清单，归档根目录是 `server/data` 和 `server/public`，排除密钥、环境文件、缓存和匿名访问统计。浏览器里未提交的草稿不在服务器上。恢复 ZIP 时，先解压到新的私有目录并核对文章和图片，沿用下方恢复演练的检查步骤，不要直接覆盖生产目录。
+
+### 暂存区与提交失败排查
+
+仪表盘中的“上次手动备份”保留当次失败的具体阶段。旧版回执仅记录成败，可参考上方最近一次核验。暂存区提示中的“删除”“暂存后又修改”“冲突”是前面文件分类的子集，不能加到文件总数中。核验报告仅含分类及数量，文件名和正文应留在受信任的服务器终端。
+
+在生产服务器的私有内容仓库中做只读排查，先看暂存区相对最近提交的差异，再看工作目录相对暂存区的差异。
+
+```bash
+cd /root/blog/sia-blog-content
+git --no-optional-locks status --short --branch
+git diff --cached --name-status --no-renames
+git diff --name-status --no-renames
+git ls-files --unmerged
+git -c user.useConfigOnly=true var GIT_AUTHOR_IDENT >/dev/null
+git -c user.useConfigOnly=true var GIT_COMMITTER_IDENT >/dev/null
+```
+
+打算发布的版本与原暂存版本可能不同。检查删除项和暂存后又改动的文件，确认处理方式前不要批量清空暂存区、覆盖工作目录或强制推送。需要单独留存当前站点时可以下载 ZIP，它只包含当前文件，无法代替旧暂存区副本。
+
+若服务器没有可用的提交身份，备份只为本次提交指定 `SiaBao Backup`，不写入全局或仓库配置。新文件先用 `git add -N` 登记路径，再由 `git commit --only` 一次提交校验过的清单。失败后可能留下新增文件的登记标记，文件内容不会因此进入暂存区。若仍显示“本地提交失败”，检查提交钩子、签名要求、目录写权限和空间。若显示“推送未成功”，检查远端写权限和连接，已有本地提交可以直接重试。
 
 ### 生产接入
 
